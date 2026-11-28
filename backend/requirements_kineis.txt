@@ -1,0 +1,4 @@
+paho-mqtt>=2,<3
+python-dotenv
+fastapi
+uvicorn
