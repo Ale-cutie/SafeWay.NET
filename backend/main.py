@@ -16,7 +16,7 @@ from demo_hazards import (
     list_scenarios,
     search_demo_places,
 )
-from predictors.fire import fire_risk
+from predictors.fire import fire_risk, get_fire_unsafe_zones
 from predictors.flood import flood_risk
 from predictors.quake import quake_activity
 from routing import (
@@ -237,6 +237,19 @@ def hazard_status():
         "active_scenario": _active_scenario["id"],
         "hazard_count": len(HAZARDS),
     }
+
+
+
+@app.get("/fire-zones")
+async def fire_zones(threshold: float = 0.03):
+    async with httpx.AsyncClient(timeout=30.0) as client:
+        return await get_fire_unsafe_zones(client, threshold=threshold)
+
+
+configure_routing(get_hazard_data)
+
+app.include_router(router)
+
 
 
 @app.get("/predictions")

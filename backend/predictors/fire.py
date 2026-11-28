@@ -5,7 +5,9 @@ import asyncio
 from pathlib import Path
 from datetime import datetime, timedelta, timezone
 import numpy as np
+from shapely.geometry import Point, mapping
 from .common import clip
+from romania_grid import DEFAULT_SCAN_COORDS
 
 try:
     import onnxruntime as ort
@@ -256,3 +258,32 @@ async def fire_risk(c, lat: float, lon: float) -> dict:
         "lon": lon,
         "label": f"Incendiu: max {t_next:.0f}°C, umiditate min {rh_next:.0f}%, vânt {ws_next:.0f} km/h{sat_suffix}",
     }
+
+
+async def get_fire_unsafe_zones(c, threshold: float = 0.03, radius_deg: float = 0.08) -> dict:
+    sem = asyncio.Semaphore(10)
+
+    async def _eval(lat: float, lon: float):
+        async with sem:
+            try:
+                return await fire_risk(c, lat, lon)
+            except Exception:
+                return None
+
+    results = await asyncio.gather(*(_eval(lat, lon) for lat, lon in DEFAULT_SCAN_COORDS))
+    features = [
+        {
+            "type": "Feature",
+            "geometry": mapping(Point(r["lon"], r["lat"]).buffer(radius_deg)),
+            "properties": {
+                "type": "wildfire",
+                "lat": r["lat"],
+                "lon": r["lon"],
+                "risk": r["risk"],
+                "label": r["label"],
+            },
+        }
+        for r in results
+        if isinstance(r, dict) and r["risk"] >= threshold
+    ]
+    return {"type": "FeatureCollection", "features": features}

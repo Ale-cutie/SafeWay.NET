@@ -6,3 +6,4 @@ python-multipart
 shapely
 pyproj
 pytest
+python-dotenv
