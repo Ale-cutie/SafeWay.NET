@@ -353,6 +353,80 @@ def test_post_route_retries_blocked_detours_until_safe_route_found(monkeypatch):
     assert len(body["alternatives"]) == 1
 
 
+def test_confirmed_destination_hazard_is_allowed_but_other_hazards_are_not(monkeypatch):
+    async def fake_fetch_osrm(client, waypoints, *, alternatives=True, include_steps=True):
+        return [
+            {
+                "geometry": {
+                    "type": "LineString",
+                    "coordinates": [[21.21, 45.75], [21.25, 45.75]],
+                },
+                "distance": 3000,
+                "duration": 240,
+                "legs": [{"steps": []}],
+            }
+        ]
+
+    async def no_detour_routes(*args, **kwargs):
+        return []
+
+    destination_hazard = {
+        "id": "emergency-destination",
+        "type": "high_risk",
+        "lat": 45.75,
+        "lon": 21.25,
+        "radius_m": 500,
+    }
+    other_hazard = {
+        "id": "emergency-other",
+        "type": "high_risk",
+        "lat": 45.75,
+        "lon": 21.23,
+        "radius_m": 300,
+    }
+
+    monkeypatch.setattr(routing, "_fetch_osrm", fake_fetch_osrm)
+    monkeypatch.setattr(routing, "_find_detour_routes", no_detour_routes)
+
+    destination_only_client = _build_test_app(
+        lambda: {"hazards": [destination_hazard], "status": "verified"}
+    )
+    unconfirmed = destination_only_client.post(
+        "/route",
+        json={
+            "origin": {"lat": 45.75, "lon": 21.21},
+            "destination": {"lat": 45.75, "lon": 21.25},
+        },
+    )
+    assert unconfirmed.json()["status"] == "no_acceptable_route"
+
+    confirmed = destination_only_client.post(
+        "/route",
+        json={
+            "origin": {"lat": 45.75, "lon": 21.21},
+            "destination": {"lat": 45.75, "lon": 21.25},
+            "allow_destination_hazard": True,
+        },
+    )
+    assert confirmed.json()["recommended"]["blocked"] is False
+
+    all_hazards_client = _build_test_app(
+        lambda: {
+            "hazards": [destination_hazard, other_hazard],
+            "status": "verified",
+        }
+    )
+    confirmed_with_other_hazard = all_hazards_client.post(
+        "/route",
+        json={
+            "origin": {"lat": 45.75, "lon": 21.21},
+            "destination": {"lat": 45.75, "lon": 21.25},
+            "allow_destination_hazard": True,
+        },
+    )
+    assert confirmed_with_other_hazard.json()["status"] == "no_acceptable_route"
+
+
 def test_post_route_with_predictions(monkeypatch):
     async def fake_fetch_osrm(client, waypoints, *, alternatives=True, include_steps=True):
         if len(waypoints) == 2:

@@ -17,6 +17,7 @@ import {
 } from 'react-native';
 
 import MapView, {
+  Circle,
   Marker,
   Polyline
 } from 'react-native-maps';
@@ -631,30 +632,29 @@ export default function Gps({ navigation }) {
         }}
       >
 
-        {/* CSV hazard centers */}
+        {/* CSV hazard areas */}
 
         {csvHazards.map(h => (
-          <Marker
+          <Circle
             key={h.id}
-            coordinate={{
+            center={{
               latitude: h.lat,
               longitude: h.lon
             }}
-            title={h.label}
-            tracksViewChanges={false}
+            radius={h.radius_m}
+            fillColor={
+              h.type === 'high_risk'
+                ? 'rgba(192, 57, 43, 0.24)'
+                : 'rgba(241, 196, 15, 0.24)'
+            }
+            strokeColor={
+              h.type === 'high_risk'
+                ? 'rgba(192, 57, 43, 0.9)'
+                : 'rgba(241, 196, 15, 0.9)'
+            }
+            strokeWidth={2}
             zIndex={4}
-          >
-            <View
-              style={{
-                width: 14,
-                height: 14,
-                borderRadius: 7,
-                backgroundColor: h.type === 'high_risk' ? '#C0392B' : '#F1C40F',
-                borderWidth: 2,
-                borderColor: '#FFFFFF'
-              }}
-            />
-          </Marker>
+          />
         ))}
 
 
