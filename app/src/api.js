@@ -70,23 +70,6 @@ export const getHazards = () =>
   getJson(`${BASE}/hazards`);
 
 
-export const createGpsDemoHazards = (position, destination) =>
-  getJson(`${BASE}/demo/gps-hazards`, 30000, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify({
-      lat: position.lat,
-      lon: position.lon,
-      destination: {
-        lat: destination.lat,
-        lon: destination.lon
-      }
-    })
-  });
-
-
 export const getHazardStatus = () =>
   getJson(`${BASE}/hazard-status`);
 

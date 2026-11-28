@@ -124,7 +124,7 @@ _HTML_PAGE = """<!DOCTYPE html>
     }
 
     async function loadScenario() {
-      const id = document.getElementById('scenarioSelect').value || 'bega_flood';
+      const id = document.getElementById('scenarioSelect').value || 'csv_unsafe_zones';
       const res = await api(`/demo/scenario/${id}`, { method: 'POST' });
       currentOrigin = res.scenario.origin;
       currentDest = res.scenario.destination;
@@ -139,6 +139,7 @@ _HTML_PAGE = """<!DOCTYPE html>
 
     function renderHazards(hazards) {
       hazardLayer.clearLayers();
+      const hazardBounds = L.latLngBounds([]);
       const list = document.getElementById('hazardList');
       list.innerHTML = hazards.map(h => `
         <div style="display:flex;justify-content:space-between;align-items:center;padding:3px 0">
@@ -148,14 +149,20 @@ _HTML_PAGE = """<!DOCTYPE html>
       `).join('');
 
       hazards.forEach(h => {
+        const color = h.type === 'possible_risk' ? '#F1C40F' : '#C0392B';
         if (h.geometry) {
-          L.geoJSON(h.geometry, { style: { color: '#C0392B', fillColor: '#C0392B', fillOpacity: 0.35, weight: 2 } })
+          const geometry = L.geoJSON(h.geometry, { style: { color, fillColor: color, fillOpacity: 0.35, weight: 2 } })
             .bindPopup(h.label || h.type).addTo(hazardLayer);
+          hazardBounds.extend(geometry.getBounds());
         } else if (h.lat != null && h.lon != null) {
-          L.circle([h.lat, h.lon], { radius: h.radius_m || 500, color: '#C0392B', fillColor: '#C0392B', fillOpacity: 0.3 })
+          const circle = L.circle([h.lat, h.lon], { radius: h.radius_m || 500, color, fillColor: color, fillOpacity: 0.3 })
             .bindPopup(`${h.label || h.type} (${h.radius_m} m)`).addTo(hazardLayer);
+          hazardBounds.extend(circle.getBounds());
         }
       });
+      if (hazardBounds.isValid()) {
+        map.fitBounds(hazardBounds, { padding: [25, 25], maxZoom: 7 });
+      }
     }
 
     async function deleteHazard(id) {

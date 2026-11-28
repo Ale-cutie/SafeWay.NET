@@ -24,10 +24,13 @@ NATURAL_HAZARDS = {
     "landslide",
     "earthquake",
     "storm",
+    "unsafe_zone",
+    "high_risk",
 }
 
-DETOUR_CLEARANCES_M = (350.0, 900.0, 2200.0)
+DETOUR_CLEARANCES_M = (500.0, 1500.0, 3000.0, 6000.0, 12000.0, 24000.0)
 DETOUR_HAZARD_SEARCH_DISTANCE_M = 5000.0
+MAX_DETOUR_ROUNDS = 3
 
 _MANEUVER_TEXT = {
     "depart": "Pornește",
@@ -312,7 +315,13 @@ def _extract_vertices(geometry):
     return []
 
 
-def _generate_detour_waypoints(origin, destination, blocking_geoms, all_hazard_union):
+def _generate_detour_waypoints(
+    origin,
+    destination,
+    blocking_geoms,
+    all_hazard_union,
+    clearances=DETOUR_CLEARANCES_M,
+):
     if not blocking_geoms:
         return []
 
@@ -352,7 +361,7 @@ def _generate_detour_waypoints(origin, destination, blocking_geoms, all_hazard_u
     max_lateral = max(lateral_values)
 
     candidates_metric = []
-    for clearance in DETOUR_CLEARANCES_M:
+    for clearance in clearances:
         before = min_along - clearance
         after = max_along + clearance
         for lateral in (max_lateral + clearance, min_lateral - clearance):
@@ -457,30 +466,49 @@ async def _find_detour_routes(
         else []
     )
 
-    waypoints = _generate_detour_waypoints(
-        origin,
-        destination,
-        blocking_geoms,
-        unary_union([geom for _, geom in nearby_hazard_pairs]),
-    )
-    if not waypoints:
-        return []
-
-    jobs = [
-        _fetch_osrm(
-            client,
-            [origin, *via_points, destination],
-            alternatives=False,
-            include_steps=include_steps,
-        )
-        for via_points in waypoints
-    ]
-    results = await asyncio.gather(*jobs, return_exceptions=True)
-
     detours = []
-    for res in results:
-        if isinstance(res, list):
-            detours.extend(res)
+    nearby_hazard_union = unary_union([geom for _, geom in nearby_hazard_pairs])
+    for clearance in DETOUR_CLEARANCES_M:
+        waypoints = _generate_detour_waypoints(
+            origin,
+            destination,
+            blocking_geoms,
+            nearby_hazard_union,
+            clearances=(clearance,),
+        )
+        if not waypoints:
+            continue
+
+        jobs = [
+            _fetch_osrm(
+                client,
+                [origin, *via_points, destination],
+                alternatives=False,
+                include_steps=include_steps,
+            )
+            for via_points in waypoints
+        ]
+        results = await asyncio.gather(*jobs, return_exceptions=True)
+
+        clearance_detours = [
+            route
+            for result in results
+            if isinstance(result, list)
+            for route in result
+        ]
+        detours.extend(clearance_detours)
+
+        has_safe_detour = False
+        for route in clearance_detours:
+            try:
+                if not evaluate_route(route, hazards, is_detour=True)["blocked"]:
+                    has_safe_detour = True
+                    break
+            except (ValueError, KeyError, TypeError):
+                continue
+
+        if has_safe_detour:
+            return clearance_detours
 
     return detours
 
@@ -591,22 +619,56 @@ def configure_routing(get_hazards, get_predictions=None):
                     detail="Invalid hazard data",
                 ) from error
 
-            if all(route["blocked"] for route in evaluated_routes):
+            routes_to_search = [
+                raw
+                for raw, evaluated in zip(osrm_routes, evaluated_routes)
+                if evaluated["blocked"]
+            ]
+            seen_signatures = {
+                _route_signature(route) for route in evaluated_routes
+            }
+
+            for _ in range(MAX_DETOUR_ROUNDS):
+                if not routes_to_search:
+                    break
+
                 detour_osrm_routes = await _find_detour_routes(
                     client,
                     request.origin,
                     request.destination,
                     hazards,
-                    osrm_routes,
+                    routes_to_search,
                     include_steps=request.include_steps,
                 )
+                next_routes_to_search = []
+                found_safe_detour = False
+
                 for detour_raw in detour_osrm_routes:
                     try:
-                        evaluated_routes.append(
-                            evaluate_route(detour_raw, hazards, is_detour=True)
+                        evaluated = evaluate_route(
+                            detour_raw,
+                            hazards,
+                            is_detour=True,
                         )
                     except (ValueError, KeyError, TypeError):
                         continue
+
+                    signature = _route_signature(evaluated)
+                    if signature in seen_signatures:
+                        continue
+
+                    seen_signatures.add(signature)
+                    evaluated_routes.append(evaluated)
+                    if evaluated["blocked"]:
+                        next_routes_to_search.append(detour_raw)
+                    else:
+                        found_safe_detour = True
+
+                if found_safe_detour:
+                    break
+                if not next_routes_to_search:
+                    break
+                routes_to_search = next_routes_to_search
 
         deduped = []
         seen = set()
@@ -624,7 +686,7 @@ def configure_routing(get_hazards, get_predictions=None):
             return {
                 "status": "no_acceptable_route",
                 "recommended": None,
-                "alternatives": deduped,
+                "alternatives": [],
                 "data_status": data_status,
                 "detour_found": False,
                 "message": (
@@ -637,7 +699,7 @@ def configure_routing(get_hazards, get_predictions=None):
             return {
                 "status": "unverified",
                 "recommended": None,
-                "alternatives": deduped,
+                "alternatives": acceptable[:1],
                 "data_status": data_status,
                 "detour_found": detour_found,
                 "message": (
@@ -649,7 +711,7 @@ def configure_routing(get_hazards, get_predictions=None):
         return {
             "status": "review_required",
             "recommended": acceptable[0],
-            "alternatives": deduped,
+            "alternatives": acceptable[:1],
             "data_status": data_status,
             "detour_found": detour_found,
             "message": (
