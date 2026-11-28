@@ -1,6 +1,7 @@
 fastapi
 uvicorn
 httpx
+python-dotenv
 python-multipart
 shapely
 pyproj

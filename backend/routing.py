@@ -27,6 +27,7 @@ NATURAL_HAZARDS = {
 }
 
 DETOUR_CLEARANCES_M = (350.0, 900.0, 2200.0)
+DETOUR_HAZARD_SEARCH_DISTANCE_M = 5000.0
 
 _MANEUVER_TEXT = {
     "depart": "Pornește",
@@ -337,62 +338,47 @@ def _generate_detour_waypoints(origin, destination, blocking_geoms, all_hazard_u
     if not vertices:
         return []
 
-    max_left_proj = -float("inf")
-    max_left_pt = None
-    min_left_proj = float("inf")
-    max_right_pt = None
+    along_values = []
+    lateral_values = []
 
     for px, py in vertices:
         rel_x, rel_y = px - ox, py - oy
-        lat_proj = rel_x * nx_left + rel_y * ny_left
-        if lat_proj > max_left_proj:
-            max_left_proj = lat_proj
-            max_left_pt = (px, py)
-        if lat_proj < min_left_proj:
-            min_left_proj = lat_proj
-            max_right_pt = (px, py)
+        along_values.append(rel_x * ux + rel_y * uy)
+        lateral_values.append(rel_x * nx_left + rel_y * ny_left)
+
+    min_along = min(along_values)
+    max_along = max(along_values)
+    min_lateral = min(lateral_values)
+    max_lateral = max(lateral_values)
 
     candidates_metric = []
     for clearance in DETOUR_CLEARANCES_M:
-        if max_left_pt is not None:
-            candidates_metric.append((
-                max_left_pt[0] + clearance * nx_left,
-                max_left_pt[1] + clearance * ny_left,
-            ))
-        if max_right_pt is not None:
-            candidates_metric.append((
-                max_right_pt[0] - clearance * nx_left,
-                max_right_pt[1] - clearance * ny_left,
-            ))
-
-    # Also add ahead/behind diagonal bypass points around the blocker bounding box
-    # for cases where the road network connects perpendicular corridors upstream/downstream.
-    cx, cy = blocker_union.centroid.x, blocker_union.centroid.y
-    span = max(
-        blocker_union.bounds[2] - blocker_union.bounds[0],
-        blocker_union.bounds[3] - blocker_union.bounds[1],
-    )
-    diag_offset = span * 0.65 + 400.0
-    for side in (1.0, -1.0):
-        candidates_metric.append((
-            cx + side * diag_offset * nx_left - 0.35 * diag_offset * ux,
-            cy + side * diag_offset * ny_left - 0.35 * diag_offset * uy,
-        ))
-
-    selected = []
-    for wx, wy in candidates_metric:
-        pt = Point(wx, wy)
-        if all_hazard_union is not None and all_hazard_union.contains(pt):
-            continue
-        if any(math.hypot(wx - sx, wy - sy) < 120.0 for sx, sy in selected):
-            continue
-        selected.append((wx, wy))
+        before = min_along - clearance
+        after = max_along + clearance
+        for lateral in (max_lateral + clearance, min_lateral - clearance):
+            candidate = (
+                ox + before * ux + lateral * nx_left,
+                oy + before * uy + lateral * ny_left,
+            ), (
+                ox + after * ux + lateral * nx_left,
+                oy + after * uy + lateral * ny_left,
+            )
+            if all_hazard_union is not None and any(
+                all_hazard_union.contains(Point(x, y)) for x, y in candidate
+            ):
+                continue
+            candidates_metric.append(candidate)
 
     waypoints = []
-    for wx, wy in selected:
-        lon, lat = to_wgs84.transform(wx, wy)
-        if -90.0 <= lat <= 90.0 and -180.0 <= lon <= 180.0:
-            waypoints.append(Position(lat=lat, lon=lon))
+    for candidate in candidates_metric:
+        route_waypoints = []
+        for wx, wy in candidate:
+            lon, lat = to_wgs84.transform(wx, wy)
+            if not (-90.0 <= lat <= 90.0 and -180.0 <= lon <= 180.0):
+                break
+            route_waypoints.append(Position(lat=lat, lon=lon))
+        if len(route_waypoints) == len(candidate):
+            waypoints.append(route_waypoints)
 
     return waypoints
 
@@ -441,18 +427,41 @@ async def _find_detour_routes(
     if all_hazard_union.contains(orig_pt) or all_hazard_union.contains(dest_pt):
         return []
 
-    blocking_geoms = []
-    for raw_route in initial_osrm_routes:
-        line = project_geometry(LineString(raw_route["geometry"]["coordinates"]), transformer)
-        for _, geom in hazard_pairs:
+    route_lines = [
+        project_geometry(LineString(route["geometry"]["coordinates"]), transformer)
+        for route in initial_osrm_routes
+    ]
+    nearby_hazard_pairs = [
+        (hazard, geom)
+        for hazard, geom in hazard_pairs
+        if any(
+            line.distance(geom) <= DETOUR_HAZARD_SEARCH_DISTANCE_M
+            for line in route_lines
+        )
+    ]
+    if not nearby_hazard_pairs:
+        return []
+
+    route_intersects_hazard = False
+    for line in route_lines:
+        for _, geom in nearby_hazard_pairs:
             if line.intersects(geom):
-                blocking_geoms.append(geom)
+                route_intersects_hazard = True
+                break
+
+    # Include nearby zones when planning a detour, but exclude unrelated hazards
+    # elsewhere (for example a different demo city).
+    blocking_geoms = (
+        [geom for _, geom in nearby_hazard_pairs]
+        if route_intersects_hazard
+        else []
+    )
 
     waypoints = _generate_detour_waypoints(
         origin,
         destination,
         blocking_geoms,
-        all_hazard_union,
+        unary_union([geom for _, geom in nearby_hazard_pairs]),
     )
     if not waypoints:
         return []
@@ -460,11 +469,11 @@ async def _find_detour_routes(
     jobs = [
         _fetch_osrm(
             client,
-            [origin, via, destination],
+            [origin, *via_points, destination],
             alternatives=False,
             include_steps=include_steps,
         )
-        for via in waypoints
+        for via_points in waypoints
     ]
     results = await asyncio.gather(*jobs, return_exceptions=True)
 

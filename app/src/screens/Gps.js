@@ -38,6 +38,7 @@ import {
   dist,
   formatDistance,
   formatDuration,
+  createGpsDemoHazards,
   getHazards,
   getHazardStatus,
   getPredictions,
@@ -110,6 +111,7 @@ export default function Gps({ navigation }) {
   const [locationGranted, setLocationGranted] = useState(false);
   const [gpsError, setGpsError] = useState('');
   const [dataStatus, setDataStatus] = useState('unknown');
+  const [demoMessage, setDemoMessage] = useState('');
 
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [navigating, setNavigating] = useState(false);
@@ -290,6 +292,10 @@ export default function Gps({ navigation }) {
     setStepIndex(0);
     setArrived(false);
     setRouteError('');
+    if (route?.status === 'no_acceptable_route') {
+      setNavigating(false);
+      setShowStepsModal(false);
+    }
     if (!route) {
       setNavigating(false);
       setShowStepsModal(false);
@@ -308,6 +314,10 @@ export default function Gps({ navigation }) {
     selectedIndex < alternatives.length ? selectedIndex : 0;
 
   const visibleRoute = alternatives[safeIndex] || null;
+  const canNavigate =
+    Boolean(visibleRoute) &&
+    !visibleRoute.blocked &&
+    route?.status !== 'no_acceptable_route';
 
   const steps = visibleRoute?.steps || [];
   const upcomingIndex =
@@ -480,6 +490,38 @@ export default function Gps({ navigation }) {
   }, [gpsValid, pos, navigating]);
 
 
+  const loadGpsDemoHazards = async () => {
+    if (routeBusy) return;
+    if (!gpsValid) {
+      setRouteError('Așteaptă fix-ul GPS pentru a încărca zonele demo.');
+      return;
+    }
+    if (!destination || !Number.isFinite(destination.lat) || !Number.isFinite(destination.lon)) {
+      setRouteError('Alege o destinație înainte să încarci hazardele demo.');
+      return;
+    }
+
+    setRouteBusy(true);
+    setRouteError('');
+    setDemoMessage('');
+    try {
+      const result = await createGpsDemoHazards(pos, destination);
+      setHaz(result.hazards);
+      setDataStatus(result.status || 'demo');
+      setRoute(null);
+      const updatedRoute = await safeRoute(pos, destination, {
+        includePredictions: Boolean(destination.includePredictions)
+      });
+      setRoute(updatedRoute);
+      setDemoMessage('Zonele demo au fost plasate pe traseu; ruta a fost recalculată.');
+    } catch (error) {
+      setRouteError(error.message || 'Nu s-au putut încărca zonele demo.');
+    } finally {
+      setRouteBusy(false);
+    }
+  };
+
+
   const handleMapLongPress = async (event) => {
     const coord = event?.nativeEvent?.coordinate;
     if (!coord || routeBusy) return;
@@ -512,6 +554,7 @@ export default function Gps({ navigation }) {
 
 
   const toggleNavigation = () => {
+    if (!navigating && !canNavigate) return;
     if (!visibleRoute) return;
     if (navigating) {
       setNavigating(false);
@@ -552,7 +595,7 @@ export default function Gps({ navigation }) {
       return 'Ai ajuns la destinație';
     }
 
-    if (visibleRoute?.blocked) {
+    if (route.status !== 'no_acceptable_route' && visibleRoute?.blocked) {
       return `Atenție: intersectează ${visibleRoute.risk} zonă/zone de risc`;
     }
 
@@ -672,7 +715,11 @@ export default function Gps({ navigation }) {
             p.lat != null &&
             p.lon != null &&
             Number.isFinite(Number(p.lat)) &&
-            Number.isFinite(Number(p.lon))
+            Number.isFinite(Number(p.lon)) &&
+            !(
+              Math.abs(Number(p.lat) - gridLat) < 0.001 &&
+              Math.abs(Number(p.lon) - gridLon) < 0.001
+            )
           )
           .map((p, index) => (
             <Circle
@@ -857,6 +904,33 @@ export default function Gps({ navigation }) {
               <Text style={st.dataText}>
                 Date hazard: {dataStatus}
               </Text>
+              <TouchableOpacity
+                disabled={!gpsValid || routeBusy}
+                onPress={loadGpsDemoHazards}
+                style={{
+                  marginTop: 8,
+                  paddingVertical: 9,
+                  paddingHorizontal: 12,
+                  borderRadius: 9,
+                  backgroundColor: '#C0392B',
+                  opacity: !gpsValid || routeBusy ? 0.55 : 1,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'center'
+                }}
+              >
+                {routeBusy && (
+                  <ActivityIndicator size="small" color="#fff" style={{ marginRight: 8 }} />
+                )}
+                <Text style={{ color: '#fff', fontWeight: '700', fontSize: 12 }}>
+                  Încarcă 4 zone demo pe traseu
+                </Text>
+              </TouchableOpacity>
+              {!!demoMessage && (
+                <Text style={{ color: '#16803C', fontSize: 11, marginTop: 6 }}>
+                  {demoMessage}
+                </Text>
+              )}
               {!!routeError && (
                 <Text style={st.routeErrText}>
                   {routeError}
@@ -954,7 +1028,7 @@ export default function Gps({ navigation }) {
 
             {visibleRoute && (
               <View style={st.bottomActions}>
-                {!navigating && steps.length > 0 && (
+                {!navigating && canNavigate && steps.length > 0 && (
                   <TouchableOpacity
                     onPress={() => setShowStepsModal(true)}
                     style={st.iconActionBtn}
@@ -962,22 +1036,24 @@ export default function Gps({ navigation }) {
                     <Ionicons name="list" size={20} color={C.dark} />
                   </TouchableOpacity>
                 )}
-                <TouchableOpacity
-                  onPress={toggleNavigation}
-                  style={[
-                    st.navBtn,
-                    { backgroundColor: navigating ? C.danger : C.dark }
-                  ]}
-                >
-                  <Ionicons
-                    name={navigating ? 'stop' : 'navigate'}
-                    size={18}
-                    color="#fff"
-                  />
-                  <Text style={st.navBtnText}>
-                    {navigating ? 'Stop' : 'Start'}
-                  </Text>
-                </TouchableOpacity>
+                {(navigating || canNavigate) && (
+                  <TouchableOpacity
+                    onPress={toggleNavigation}
+                    style={[
+                      st.navBtn,
+                      { backgroundColor: navigating ? C.danger : C.dark }
+                    ]}
+                  >
+                    <Ionicons
+                      name={navigating ? 'stop' : 'navigate'}
+                      size={18}
+                      color="#fff"
+                    />
+                    <Text style={st.navBtnText}>
+                      {navigating ? 'Stop' : 'Start'}
+                    </Text>
+                  </TouchableOpacity>
+                )}
               </View>
             )}
 

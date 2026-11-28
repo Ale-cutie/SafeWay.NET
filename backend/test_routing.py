@@ -161,7 +161,8 @@ def test_post_route_finds_safe_detour_and_sorts_safest_first(monkeypatch):
                     "legs": [{"steps": []}],
                 }
             ]
-        via = waypoints[1]
+        via_points = waypoints[1:-1]
+        via = via_points[0]
         if via.lat > 45.755:
             return [
                 {
@@ -169,7 +170,7 @@ def test_post_route_finds_safe_detour_and_sorts_safest_first(monkeypatch):
                         "type": "LineString",
                         "coordinates": [
                             [21.21, 45.75],
-                            [via.lon, via.lat],
+                            *[[point.lon, point.lat] for point in via_points],
                             [21.25, 45.75],
                         ],
                     },
@@ -182,7 +183,11 @@ def test_post_route_finds_safe_detour_and_sorts_safest_first(monkeypatch):
             {
                 "geometry": {
                     "type": "LineString",
-                    "coordinates": [[21.21, 45.75], [21.23, 45.75], [21.25, 45.75]],
+                    "coordinates": [
+                        [21.21, 45.75],
+                        *[[point.lon, point.lat] for point in via_points],
+                        [21.25, 45.75],
+                    ],
                 },
                 "distance": 3200,
                 "duration": 260,
@@ -228,19 +233,23 @@ def test_post_route_with_predictions(monkeypatch):
                 {
                     "geometry": {
                         "type": "LineString",
-                        "coordinates": [[21.21, 45.75], [21.25, 45.75]],
+                        "coordinates": [[21.15, 45.75], [21.31, 45.75]],
                     },
-                    "distance": 3100,
+                    "distance": 12500,
                     "duration": 240,
                     "legs": [{"steps": []}],
                 }
             ]
-        via = waypoints[1]
+        via_points = waypoints[1:-1]
         return [
             {
                 "geometry": {
                     "type": "LineString",
-                    "coordinates": [[21.21, 45.75], [via.lon, via.lat], [21.25, 45.75]],
+                    "coordinates": [
+                        [21.15, 45.75],
+                        *[[point.lon, point.lat] for point in via_points],
+                        [21.31, 45.75],
+                    ],
                 },
                 "distance": 18000,
                 "duration": 900,
@@ -263,8 +272,8 @@ def test_post_route_with_predictions(monkeypatch):
     resp_off = client.post(
         "/route",
         json={
-            "origin": {"lat": 45.75, "lon": 21.21},
-            "destination": {"lat": 45.75, "lon": 21.25},
+            "origin": {"lat": 45.75, "lon": 21.15},
+            "destination": {"lat": 45.75, "lon": 21.31},
             "include_predictions": False,
         },
     )
@@ -274,8 +283,8 @@ def test_post_route_with_predictions(monkeypatch):
     resp_on = client.post(
         "/route",
         json={
-            "origin": {"lat": 45.75, "lon": 21.21},
-            "destination": {"lat": 45.75, "lon": 21.25},
+            "origin": {"lat": 45.75, "lon": 21.15},
+            "destination": {"lat": 45.75, "lon": 21.31},
             "include_predictions": True,
         },
     )
