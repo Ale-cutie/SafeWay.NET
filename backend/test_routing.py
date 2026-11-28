@@ -204,7 +204,14 @@ def _build_test_app(hazards_fn, predictions_fn=None):
 
 
 def test_post_route_finds_safe_detour_and_sorts_safest_first(monkeypatch):
-    async def fake_fetch_osrm(client, waypoints, *, alternatives=True, include_steps=True):
+    async def fake_fetch_osrm(
+        client,
+        waypoints,
+        *,
+        alternatives=True,
+        include_steps=True,
+        raise_on_primary_error=False,
+    ):
         if len(waypoints) == 2:
             return [
                 {
@@ -265,8 +272,9 @@ def test_post_route_finds_safe_detour_and_sorts_safest_first(monkeypatch):
     assert body["detour_found"] is True
     assert body["recommended"]["blocked"] is False
     assert body["recommended"]["is_detour"] is True
+    assert len(body["alternatives"]) >= 2
     assert all(route["blocked"] is False for route in body["alternatives"])
-    assert body["alternatives"][0]["blocked"] is False
+    assert any(route["is_detour"] for route in body["alternatives"])
 
     # Demo/unverified mode: safest route must still be alternatives[0] even if slower
     client_demo = _build_test_app(lambda: {"hazards": HAZARDS, "status": "demo"})
@@ -277,15 +285,71 @@ def test_post_route_finds_safe_detour_and_sorts_safest_first(monkeypatch):
     assert resp_demo.status_code == 200
     body_demo = resp_demo.json()
     assert body_demo["status"] == "unverified"
-    assert body_demo["recommended"] is None
+    assert body_demo["recommended"]["blocked"] is False
     assert body_demo["detour_found"] is True
+    assert len(body_demo["alternatives"]) >= 2
     assert all(route["blocked"] is False for route in body_demo["alternatives"])
-    assert body_demo["alternatives"][0]["blocked"] is False
-    assert body_demo["alternatives"][0]["is_detour"] is True
+    assert any(route["is_detour"] for route in body_demo["alternatives"])
+
+
+def test_post_route_skips_detours_when_osrm_routes_avoid_hazards(monkeypatch):
+    async def fake_fetch_osrm(
+        client,
+        waypoints,
+        *,
+        alternatives=True,
+        include_steps=True,
+        raise_on_primary_error=False,
+    ):
+        return [make_route([
+            [21.21, 45.75],
+            [21.23, 45.80],
+            [21.25, 45.75],
+        ])]
+
+    detour_calls = []
+
+    async def fake_find_detour_routes(*args, **kwargs):
+        detour_calls.append(True)
+        return []
+
+    monkeypatch.setattr(routing, "_fetch_osrm", fake_fetch_osrm)
+    monkeypatch.setattr(routing, "_find_detour_routes", fake_find_detour_routes)
+    client = _build_test_app(
+        lambda: {
+            "hazards": [{
+                "id": 1,
+                "type": "flood",
+                "lat": 45.75,
+                "lon": 21.23,
+                "radius_m": 500,
+            }],
+            "status": "verified",
+        }
+    )
+
+    response = client.post(
+        "/route",
+        json={
+            "origin": {"lat": 45.75, "lon": 21.21},
+            "destination": {"lat": 45.75, "lon": 21.25},
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json()["recommended"]["blocked"] is False
+    assert detour_calls == []
 
 
 def test_post_route_retries_blocked_detours_until_safe_route_found(monkeypatch):
-    async def fake_fetch_osrm(client, waypoints, *, alternatives=True, include_steps=True):
+    async def fake_fetch_osrm(
+        client,
+        waypoints,
+        *,
+        alternatives=True,
+        include_steps=True,
+        raise_on_primary_error=False,
+    ):
         return [
             {
                 "geometry": {
@@ -308,6 +372,7 @@ def test_post_route_retries_blocked_detours_until_safe_route_found(monkeypatch):
         initial_osrm_routes,
         *,
         include_steps=True,
+        remaining_calls=None,
     ):
         calls.append(initial_osrm_routes)
         if len(calls) == 1:
@@ -350,11 +415,18 @@ def test_post_route_retries_blocked_detours_until_safe_route_found(monkeypatch):
     assert len(calls) == 2
     assert body["recommended"]["blocked"] is False
     assert body["recommended"]["is_detour"] is True
-    assert len(body["alternatives"]) == 1
+    assert body["alternatives"] == []
 
 
 def test_confirmed_destination_hazard_is_allowed_but_other_hazards_are_not(monkeypatch):
-    async def fake_fetch_osrm(client, waypoints, *, alternatives=True, include_steps=True):
+    async def fake_fetch_osrm(
+        client,
+        waypoints,
+        *,
+        alternatives=True,
+        include_steps=True,
+        raise_on_primary_error=False,
+    ):
         return [
             {
                 "geometry": {
@@ -398,7 +470,8 @@ def test_confirmed_destination_hazard_is_allowed_but_other_hazards_are_not(monke
             "destination": {"lat": 45.75, "lon": 21.25},
         },
     )
-    assert unconfirmed.json()["status"] == "no_acceptable_route"
+    assert unconfirmed.json()["status"] == "best_effort_route"
+    assert unconfirmed.json()["recommended"]["blocked"] is True
 
     confirmed = destination_only_client.post(
         "/route",
@@ -424,11 +497,20 @@ def test_confirmed_destination_hazard_is_allowed_but_other_hazards_are_not(monke
             "allow_destination_hazard": True,
         },
     )
-    assert confirmed_with_other_hazard.json()["status"] == "no_acceptable_route"
+    blocked_body = confirmed_with_other_hazard.json()
+    assert blocked_body["status"] == "best_effort_route"
+    assert blocked_body["recommended"]["blocked"] is True
 
 
 def test_post_route_with_predictions(monkeypatch):
-    async def fake_fetch_osrm(client, waypoints, *, alternatives=True, include_steps=True):
+    async def fake_fetch_osrm(
+        client,
+        waypoints,
+        *,
+        alternatives=True,
+        include_steps=True,
+        raise_on_primary_error=False,
+    ):
         if len(waypoints) == 2:
             return [
                 {

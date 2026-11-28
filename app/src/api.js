@@ -20,6 +20,7 @@ const getJson = async (
   const externalSignal = options.signal;
 
   const onExternalAbort = () => controller.abort();
+  let timedOut = false;
   if (externalSignal) {
     if (externalSignal.aborted) {
       controller.abort();
@@ -29,7 +30,10 @@ const getJson = async (
   }
 
   const timer = setTimeout(
-    () => controller.abort(),
+    () => {
+      timedOut = true;
+      controller.abort();
+    },
     timeout
   );
 
@@ -58,6 +62,13 @@ const getJson = async (
 
     return data;
 
+  } catch (error) {
+    if (timedOut) {
+      throw new Error(
+        `Cererea a expirat după ${Math.ceil(timeout / 1000)} s.`
+      );
+    }
+    throw error;
   } finally {
     clearTimeout(timer);
     if (externalSignal) {
@@ -304,7 +315,7 @@ export async function safeRoute(from, to, options = {}) {
 
   return getJson(
     `${BASE}/route`,
-    30000,
+    60000,
     {
       method: 'POST',
       signal,

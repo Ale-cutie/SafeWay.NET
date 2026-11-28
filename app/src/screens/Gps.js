@@ -571,7 +571,9 @@ export default function Gps({ navigation }) {
     switch (route.status) {
 
       case 'no_acceptable_route':
-        return 'Nicio rută fără intersecție cu zonele de risc';
+        return visibleRoute?.blocked
+          ? `Ruta afișată intersectează ${visibleRoute.risk} zone de risc; navigarea este dezactivată`
+          : 'Nicio rută fără intersecție cu zonele de risc';
 
       case 'unverified':
         return visibleRoute?.is_detour
