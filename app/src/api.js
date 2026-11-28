@@ -13,7 +13,7 @@ export const CENTER = {
 
 const getJson = async (
   url,
-  timeout = 10000,
+  timeout = 90000,
   options = {}
 ) => {
   const controller = new AbortController();
@@ -298,6 +298,7 @@ export async function safeRoute(from, to, options = {}) {
   const {
     includePredictions = false,
     includeSteps = true,
+    allowDestinationHazard = false,
     signal,
   } = options;
 
@@ -326,6 +327,7 @@ export async function safeRoute(from, to, options = {}) {
 
         include_predictions: Boolean(includePredictions),
         include_steps: includeSteps !== false,
+        allow_destination_hazard: Boolean(allowDestinationHazard),
 
       })
 

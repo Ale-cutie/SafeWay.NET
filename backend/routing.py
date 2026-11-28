@@ -73,6 +73,7 @@ class RouteRequest(BaseModel):
     destination: Position
     include_predictions: bool = False
     include_steps: bool = True
+    allow_destination_hazard: bool = False
 
 
 def create_transformer(lat, lon, reverse=False):
@@ -192,6 +193,29 @@ def _build_hazard_geometries(hazards, transformer):
             continue
         geometries.append((hazard, hazard_geometry(hazard, transformer)))
     return geometries
+
+
+def _hazards_for_route(hazards, destination, allow_destination_hazard):
+    if not allow_destination_hazard:
+        return hazards
+
+    transformer = create_transformer(destination.lat, destination.lon)
+    destination_point = project_geometry(
+        Point(destination.lon, destination.lat),
+        transformer,
+    )
+    destination_hazard_indexes = {
+        index
+        for index, hazard in enumerate(hazards)
+        if hazard.get("type") == "high_risk"
+        and hazard_geometry(hazard, transformer).covers(destination_point)
+    }
+
+    return [
+        hazard
+        for index, hazard in enumerate(hazards)
+        if index not in destination_hazard_indexes
+    ]
 
 
 def evaluate_route(route, hazards, *, is_detour=False):
@@ -600,6 +624,18 @@ def configure_routing(get_hazards, get_predictions=None):
             except Exception:
                 pass
 
+        try:
+            route_hazards = _hazards_for_route(
+                hazards,
+                request.destination,
+                request.allow_destination_hazard,
+            )
+        except (ValueError, KeyError, TypeError) as error:
+            raise HTTPException(
+                status_code=503,
+                detail="Invalid hazard data",
+            ) from error
+
         async with httpx.AsyncClient(timeout=20) as client:
             osrm_routes = await _fetch_osrm(
                 client,
@@ -610,7 +646,7 @@ def configure_routing(get_hazards, get_predictions=None):
 
             try:
                 evaluated_routes = [
-                    evaluate_route(route, hazards, is_detour=False)
+                    evaluate_route(route, route_hazards, is_detour=False)
                     for route in osrm_routes
                 ]
             except (ValueError, KeyError, TypeError) as error:
@@ -636,7 +672,7 @@ def configure_routing(get_hazards, get_predictions=None):
                     client,
                     request.origin,
                     request.destination,
-                    hazards,
+                    route_hazards,
                     routes_to_search,
                     include_steps=request.include_steps,
                 )
@@ -647,7 +683,7 @@ def configure_routing(get_hazards, get_predictions=None):
                     try:
                         evaluated = evaluate_route(
                             detour_raw,
-                            hazards,
+                            route_hazards,
                             is_detour=True,
                         )
                     except (ValueError, KeyError, TypeError):
