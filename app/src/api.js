@@ -1,9 +1,7 @@
 import * as Location from 'expo-location';
 
 export const BASE =
-  process.env.EXPO_PUBLIC_API_URL ||
-  'http://localhost:8000';
-
+  'https://safeway-net.onrender.com';
 
 export const CENTER = {
   lat: 45.75,
@@ -303,8 +301,8 @@ export async function safeRoute(from, to, options = {}) {
   } = options;
 
   return getJson(
-    `${BASE}/route`,
-    30000,
+  `${BASE}/route`,
+  90000,
     {
       method: 'POST',
       signal,
