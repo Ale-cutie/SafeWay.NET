@@ -8,22 +8,18 @@ import httpx
 from fastapi import FastAPI, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
-from shapely.geometry import LineString
-
 from demo_hazards import (
     compute_demo_routes,
     get_scenario,
     list_scenarios,
     search_demo_places,
 )
-from predictors.fire import fire_risk, get_fire_unsafe_zones
 from predictors.flood import flood_risk
+from predictors.fire import fire_risk, get_fire_unsafe_zones
 from predictors.quake import quake_activity
 from routing import (
-    Position,
     RouteRequest,
     configure_routing,
-    get_osrm_routes,
     router as routing_router,
 )
 from web_demo import router as web_demo_router
@@ -42,9 +38,9 @@ app.add_middleware(
 )
 
 
-_active_scenario = get_scenario("bega_flood")
+_active_scenario = get_scenario("csv_unsafe_zones")
 HAZARDS: list[dict[str, Any]] = _active_scenario["hazards"]
-HAZARD_STATUS = "demo"
+HAZARD_STATUS = "csv"
 _cache: dict[tuple, tuple[float, list]] = {}
 
 
@@ -55,12 +51,6 @@ class HazardCreateRequest(BaseModel):
     radius_m: float | None = Field(default=550.0, gt=0, le=50000)
     label: str = Field(default="Zonă de hazard (DEMO)")
     geometry: dict[str, Any] | None = None
-
-
-class GpsDemoRequest(BaseModel):
-    lat: float = Field(ge=-90, le=90)
-    lon: float = Field(ge=-180, le=180)
-    destination: Position
 
 
 @app.get("/")
@@ -77,66 +67,6 @@ def home():
 @app.get("/hazards")
 def hazards():
     return HAZARDS
-
-
-@app.post("/demo/gps-hazards")
-async def create_gps_demo_hazards(payload: GpsDemoRequest):
-    origin = Position(lat=payload.lat, lon=payload.lon)
-    routes = await get_osrm_routes(
-        origin,
-        payload.destination,
-        include_steps=False,
-    )
-    coordinates = routes[0].get("geometry", {}).get("coordinates", [])
-    if len(coordinates) < 2:
-        raise HTTPException(
-            status_code=503,
-            detail="Routing service returned an invalid route for demo hazards.",
-        )
-
-    route_line = LineString(coordinates)
-    if route_line.is_empty or route_line.length == 0:
-        raise HTTPException(
-            status_code=503,
-            detail="Routing service returned an invalid route for demo hazards.",
-        )
-
-    demo_specs = [
-        ("flood", "Inundație simulată", 0.16, 70),
-        ("fire", "Incendiu simulat", 0.25, 120),
-        ("landslide", "Alunecare simulată", 0.34, 220),
-        ("storm", "Furtună simulată", 0.43, 150),
-        ("flood", "Inundație simulată", 0.57, 280),
-        ("fire", "Incendiu simulat", 0.66, 100),
-        ("landslide", "Alunecare simulată", 0.75, 200),
-        ("storm", "Furtună simulată", 0.84, 130),
-    ]
-    demo_hazards = []
-    for index, (hazard_type, label, fraction, radius_m) in enumerate(
-        demo_specs,
-        start=1,
-    ):
-        point = route_line.interpolate(fraction, normalized=True)
-        demo_hazards.append({
-            "id": f"gps-demo-{index}",
-            "type": hazard_type,
-            "lat": point.y,
-            "lon": point.x,
-            "radius_m": radius_m,
-            "label": f"{label} (DEMO GPS)",
-            "source": "gps_demo",
-        })
-    HAZARDS[:] = [h for h in HAZARDS if h.get("source") != "gps_demo"]
-    HAZARDS.extend(demo_hazards)
-    return {
-        "status": HAZARD_STATUS,
-        "center": {"lat": payload.lat, "lon": payload.lon},
-        "destination": {
-            "lat": payload.destination.lat,
-            "lon": payload.destination.lon,
-        },
-        "hazards": demo_hazards,
-    }
 
 
 @app.post("/hazards")
@@ -237,19 +167,6 @@ def hazard_status():
         "active_scenario": _active_scenario["id"],
         "hazard_count": len(HAZARDS),
     }
-
-
-
-@app.get("/fire-zones")
-async def fire_zones(threshold: float = 0.03):
-    async with httpx.AsyncClient(timeout=30.0) as client:
-        return await get_fire_unsafe_zones(client, threshold=threshold)
-
-
-configure_routing(get_hazard_data)
-
-app.include_router(router)
-
 
 
 @app.get("/predictions")
