@@ -13,7 +13,7 @@ export const CENTER = {
 
 const getJson = async (
   url,
-  timeout = 10000,
+  timeout = 90000,
   options = {}
 ) => {
   const controller = new AbortController();
