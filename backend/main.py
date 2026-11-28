@@ -8,7 +8,7 @@ from fastapi import FastAPI, UploadFile, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 from predictors.flood import flood_risk
-from predictors.fire import fire_risk
+from predictors.fire import fire_risk, get_fire_unsafe_zones
 from predictors.quake import quake_activity
 
 from routing import router, configure_routing
@@ -75,6 +75,12 @@ def hazard_status():
     return {
         "status": HAZARD_STATUS
     }
+
+
+@app.get("/fire-zones")
+async def fire_zones(threshold: float = 0.03):
+    async with httpx.AsyncClient(timeout=30.0) as client:
+        return await get_fire_unsafe_zones(client, threshold=threshold)
 
 
 configure_routing(get_hazard_data)
