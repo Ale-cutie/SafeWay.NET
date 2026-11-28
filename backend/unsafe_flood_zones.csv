@@ -1,0 +1,42 @@
+﻿rank,region,lat,lon,risk,risk_pct,radius_km,area_km2,rain_72h_mm,soil_moisture_pct,river_discharge_m3s,discharge_ratio,sar_vv_db,hazard_type,label,unsafe
+1,Dunăre - Turnu Măgurele / Olt (TR),43.74,24.86,0.3,30.0,5.59,98.2,34.0,44.0,5622.0,1.4,-10.8,flood,"Inundație: ploaie 72h: 34 mm, sol 44%, debit râu 5622 m³/s (1.4x), SAR -10.8 dB",True
+2,Dunăre - Bechet / Confluența Jiu (DJ),43.78,23.95,0.26,26.0,4.24,56.5,34.0,43.0,0.0,1.0,-8.9,flood,"Inundație: ploaie 72h: 34 mm, sol 43%, SAR -8.9 dB",True
+3,Dunăre - Corabia (OT),43.77,24.5,0.26,26.0,5.15,83.3,30.0,44.0,5494.0,1.4,-8.6,flood,"Inundație: ploaie 72h: 30 mm, sol 44%, debit râu 5494 m³/s (1.4x), SAR -8.6 dB",True
+4,Confluența Olt-Dunăre - Islaz (TR),43.73,24.75,0.26,26.0,5.15,83.3,30.0,43.0,5622.0,1.4,,flood,"Inundație: ploaie 72h: 30 mm, sol 43%, debit râu 5622 m³/s (1.4x)",True
+5,Dunăre - Orșova / Cerna (MH),44.72,22.4,0.22,22.0,4.56,65.3,21.0,44.0,5163.0,1.3,-13.1,flood,"Inundație: ploaie 72h: 21 mm, sol 44%, debit râu 5163 m³/s (1.3x), SAR -13.1 dB",True
+6,Dunăre - Calafat (DJ),43.99,22.93,0.22,22.0,3.86,46.8,29.0,43.0,0.0,1.0,-6.6,flood,"Inundație: ploaie 72h: 29 mm, sol 43%, SAR -6.6 dB",True
+7,Dunăre - Giurgiu (GR),43.88,25.97,0.22,22.0,4.63,67.3,21.0,43.0,5727.0,1.4,-7.8,flood,"Inundație: ploaie 72h: 21 mm, sol 43%, debit râu 5727 m³/s (1.4x), SAR -7.8 dB",True
+8,Jiu - Gângiova (DJ),43.93,23.86,0.22,22.0,3.85,46.6,28.0,43.0,0.0,1.0,,flood,"Inundație: ploaie 72h: 28 mm, sol 43%",True
+9,Jiu Inferior - Zăval (DJ),43.84,23.85,0.22,22.0,3.86,46.8,29.0,43.0,0.0,1.0,,flood,"Inundație: ploaie 72h: 29 mm, sol 43%",True
+10,Motru - Strehaia (MH),44.62,23.2,0.21,21.0,3.95,49.0,21.0,43.0,7.0,1.4,,flood,"Inundație: ploaie 72h: 21 mm, sol 43%, debit râu 7 m³/s (1.4x)",True
+11,Dunăre - Oltenița / Argeș (CL),44.08,26.64,0.2,20.0,4.37,60.0,16.0,43.0,5820.0,1.4,-3.2,flood,"Inundație: ploaie 72h: 16 mm, sol 43%, debit râu 5820 m³/s (1.4x), SAR -3.2 dB",True
+12,Jiu - Podari (DJ),44.25,23.78,0.2,20.0,3.81,45.6,22.0,43.0,50.0,1.3,,flood,"Inundație: ploaie 72h: 22 mm, sol 43%, debit râu 50 m³/s (1.3x)",True
+13,Olteț - Balș (OT),44.35,24.1,0.19,19.0,3.55,39.6,23.0,43.0,0.0,1.0,,flood,"Inundație: ploaie 72h: 23 mm, sol 43%",True
+14,Nera - Sasca Montană (CS),44.89,21.72,0.19,19.0,3.81,45.6,14.0,44.0,7.0,1.6,,flood,"Inundație: ploaie 72h: 14 mm, sol 44%, debit râu 7 m³/s (1.6x)",True
+15,Jiu - Turceni (GJ),44.68,23.37,0.19,19.0,3.72,43.5,21.0,43.0,26.0,1.3,,flood,"Inundație: ploaie 72h: 21 mm, sol 43%, debit râu 26 m³/s (1.3x)",True
+16,Vedea - Alexandria (TR),43.97,25.33,0.19,19.0,3.56,39.8,19.0,52.0,28.0,1.0,,flood,"Inundație: ploaie 72h: 19 mm, sol 52%, debit râu 28 m³/s (1.0x)",True
+17,Dunăre - Fetești (IL),44.38,27.84,0.18,18.0,4.14,53.8,14.0,44.0,5847.0,1.4,-7.0,flood,"Inundație: ploaie 72h: 14 mm, sol 44%, debit râu 5847 m³/s (1.4x), SAR -7.0 dB",True
+18,Olt - Stoenești (OT),44.11,24.5,0.18,18.0,3.64,41.6,22.0,43.0,130.0,1.3,,flood,"Inundație: ploaie 72h: 22 mm, sol 43%, debit râu 130 m³/s (1.3x)",True
+19,Timiș Inferior - Cruceni (TM),45.47,20.88,0.18,18.0,3.58,40.3,3.0,42.0,44.0,1.6,,flood,"Inundație: ploaie 72h: 3 mm, sol 42%, debit râu 44 m³/s (1.6x)",True
+20,Confluența Motru-Jiu - Filiași (DJ),44.55,23.52,0.18,18.0,3.61,40.9,19.0,43.0,43.0,1.3,,flood,"Inundație: ploaie 72h: 19 mm, sol 43%, debit râu 43 m³/s (1.3x)",True
+21,Mostiștea - Mânăstirea (CL),44.21,26.9,0.18,18.0,3.39,36.1,12.0,52.0,7.0,1.0,,flood,"Inundație: ploaie 72h: 12 mm, sol 52%, debit râu 7 m³/s (1.0x)",True
+22,Dunăre - Zimnicea (TR),43.65,25.36,0.17,17.0,3.52,38.9,34.0,34.0,0.0,1.0,-7.6,flood,"Inundație: ploaie 72h: 34 mm, sol 34%, SAR -7.6 dB",True
+23,Timiș - Albina / Moșnița (TM),45.7,21.37,0.17,17.0,3.41,36.5,1.0,43.0,35.0,1.5,,flood,"Inundație: ploaie 72h: 1 mm, sol 43%, debit râu 35 m³/s (1.5x)",True
+24,Bega - Balinț (TM),45.81,21.85,0.17,17.0,3.4,36.3,0.0,42.0,6.0,1.5,,flood,"Inundație: ploaie 72h: 0 mm, sol 42%, debit râu 6 m³/s (1.5x)",True
+25,Jiu - Breasta / Craiova (DJ),44.33,23.75,0.17,17.0,3.38,35.9,22.0,42.0,0.0,1.0,,flood,"Inundație: ploaie 72h: 22 mm, sol 42%",True
+26,Dunăre - Călărași / Borcea (CL),44.19,27.33,0.16,16.0,3.21,32.4,15.0,43.0,0.0,1.0,-6.9,flood,"Inundație: ploaie 72h: 15 mm, sol 43%, SAR -6.9 dB",True
+27,Dunăre - Cernavodă (CT),44.34,28.03,0.16,16.0,3.21,32.4,15.0,44.0,0.0,1.0,-7.2,flood,"Inundație: ploaie 72h: 15 mm, sol 44%, SAR -7.2 dB",True
+28,Dunăre - Isaccea (TL),45.27,28.46,0.16,16.0,3.84,46.3,6.0,43.0,5983.0,1.4,-7.9,flood,"Inundație: ploaie 72h: 6 mm, sol 43%, debit râu 5983 m³/s (1.4x), SAR -7.9 dB",True
+29,Siret - Mărășești (VN),45.88,27.23,0.16,16.0,3.12,30.6,2.0,49.0,76.0,1.1,,flood,"Inundație: ploaie 72h: 2 mm, sol 49%, debit râu 76 m³/s (1.1x)",True
+30,Putna / Milcov - Focșani (VN),45.7,27.2,0.16,16.0,3.07,29.6,2.0,50.0,0.0,1.0,,flood,"Inundație: ploaie 72h: 2 mm, sol 50%",True
+31,Prut - Fălciu (VS),46.3,28.14,0.16,16.0,3.38,35.9,5.0,43.0,50.0,1.5,,flood,"Inundație: ploaie 72h: 5 mm, sol 43%, debit râu 50 m³/s (1.5x)",True
+32,Confluența Olteț-Olt - Fălcoiu (OT),44.23,24.36,0.16,16.0,3.42,36.7,18.0,43.0,128.0,1.3,,flood,"Inundație: ploaie 72h: 18 mm, sol 43%, debit râu 128 m³/s (1.3x)",True
+33,Olt - Drăgănești-Olt (OT),44.17,24.53,0.16,16.0,3.26,33.4,19.0,43.0,0.0,1.0,,flood,"Inundație: ploaie 72h: 19 mm, sol 43%",True
+34,Timiș - Lugoj (TM),45.69,21.9,0.16,16.0,3.32,34.6,0.0,42.0,32.0,1.5,,flood,"Inundație: ploaie 72h: 0 mm, sol 42%, debit râu 32 m³/s (1.5x)",True
+35,Bega - Timișoara (TM),45.75,21.23,0.16,16.0,3.21,32.4,1.0,52.0,11.0,1.2,,flood,"Inundație: ploaie 72h: 1 mm, sol 52%, debit râu 11 m³/s (1.2x)",True
+36,Buzău - Municipiul Buzău (BZ),45.16,26.83,0.16,16.0,3.07,29.6,2.0,49.0,0.0,1.0,,flood,"Inundație: ploaie 72h: 2 mm, sol 49%",True
+37,Râmnicu Sărat - Râmnicu Sărat (BZ),45.38,27.05,0.16,16.0,3.08,29.8,3.0,50.0,0.0,1.0,,flood,"Inundație: ploaie 72h: 3 mm, sol 50%",True
+38,Vedea - Roșiorii de Vede (TR),44.11,24.99,0.16,16.0,3.27,33.6,20.0,43.0,20.0,1.0,,flood,"Inundație: ploaie 72h: 20 mm, sol 43%, debit râu 20 m³/s (1.0x)",True
+39,Dunăre - Galați / Siret-Prut (GL),45.43,28.06,0.15,15.0,3.71,43.2,4.0,42.0,5942.0,1.4,-7.7,flood,"Inundație: ploaie 72h: 4 mm, sol 42%, debit râu 5942 m³/s (1.4x), SAR -7.7 dB",True
+40,Confluența Prut-Dunăre - Giurgiulești (GL),45.48,28.19,0.15,15.0,3.71,43.2,4.0,42.0,5983.0,1.4,,flood,"Inundație: ploaie 72h: 4 mm, sol 42%, debit râu 5983 m³/s (1.4x)",True
+41,Neajlov - Comana (GR),44.17,26.14,0.15,15.0,3.1,30.2,12.0,43.0,20.0,0.9,,flood,"Inundație: ploaie 72h: 12 mm, sol 43%, debit râu 20 m³/s (0.9x)",True

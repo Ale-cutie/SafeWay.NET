@@ -1,30 +1,26 @@
 from dotenv import load_dotenv, find_dotenv
 load_dotenv(find_dotenv())
-import asyncio
-import time
+
+import csv
+from pathlib import Path
 from typing import Any
-import httpx
 
 from fastapi import FastAPI, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
+
 from demo_hazards import (
     compute_demo_routes,
     get_scenario,
     list_scenarios,
     search_demo_places,
 )
-from predictors.flood import flood_risk
-from predictors.fire import fire_risk, get_fire_unsafe_zones
-from predictors.quake import quake_activity
 from routing import (
     RouteRequest,
     configure_routing,
     router as routing_router,
 )
 from web_demo import router as web_demo_router
-import csv
-from pathlib import Path
 
 app = FastAPI(
     title="SafeWay.NET API",
@@ -42,7 +38,6 @@ app.add_middleware(
 _active_scenario = get_scenario("csv_unsafe_zones")
 HAZARDS: list[dict[str, Any]] = _active_scenario["hazards"]
 HAZARD_STATUS = "csv"
-_cache: dict[tuple, tuple[float, list]] = {}
 
 
 class HazardCreateRequest(BaseModel):
@@ -176,50 +171,52 @@ async def predictions(
     lon: float = 21.23,
     step: float = 0.5,
 ):
-    csv_path = (
-        Path(__file__).resolve().parent
-        / "unsafe_fire_zones.csv"
-    )
+    base_dir = Path(__file__).resolve().parent
+    csv_files = [
+        base_dir / "unsafe_fire_zones.csv",
+        base_dir / "unsafe_flood_zones.csv",
+    ]
 
-    if not csv_path.exists():
+    existing_files = [path for path in csv_files if path.exists()]
+    if not existing_files:
         raise HTTPException(
             status_code=404,
-            detail="unsafe_fire_zones.csv not found"
+            detail="Neither unsafe_fire_zones.csv nor unsafe_flood_zones.csv was found",
         )
 
     output = []
 
-    with open(
-        csv_path,
-        mode="r",
-        encoding="utf-8-sig",
-        newline=""
-    ) as file:
+    for csv_path in existing_files:
+        with open(
+            csv_path,
+            mode="r",
+            encoding="utf-8-sig",
+            newline="",
+        ) as file:
+            reader = csv.DictReader(file)
 
-        reader = csv.DictReader(file)
+            for row in reader:
+                if row.get("unsafe", "").strip().lower() != "true":
+                    continue
 
-        for row in reader:
-
-            if row["unsafe"].strip().lower() != "true":
-                continue
-
-            output.append({
-                "id": int(row["rank"]),
-                "type": row["hazard_type"],
-                "risk": float(row["risk"]),
-                "lat": float(row["lat"]),
-                "lon": float(row["lon"]),
-                "label": (
-                    row["region"] + " | " + row["label"]
-                ),
-                "radius_m": float(row["radius_km"]) * 1000,
-                "source": "unsafe_fire_zones.csv"
-            })
+                clean_label = row["label"].replace("Incendiu:", "Temp:")
+                output.append({
+                    "type": row["hazard_type"],
+                    "risk": float(row["risk"]),
+                    "lat": float(row["lat"]),
+                    "lon": float(row["lon"]),
+                    "label": f"{row['region']} | {clean_label}",
+                    "radius_m": float(row["radius_km"]) * 1000,
+                    "source": csv_path.name,
+                })
 
     output.sort(
-    key=lambda result: result["risk"],
-    reverse=True
-)
+        key=lambda result: result["risk"],
+        reverse=True,
+    )
+
+    for index, result in enumerate(output, start=1):
+        result["id"] = index
 
     top_3 = output[:3]
 
