@@ -1,0 +1,10 @@
+xarray
+zarr
+fsspec
+aiohttp
+numpy
+pandas
+lightgbm
+scikit-learn
+onnxmltools
+skl2onnx
