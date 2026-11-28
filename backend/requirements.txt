@@ -2,3 +2,6 @@ fastapi
 uvicorn
 httpx
 python-multipart
+shapely
+pyproj
+pytest
