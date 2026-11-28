@@ -77,7 +77,15 @@ def hazard_status():
     }
 
 
-configure_routing(get_hazard_data)
+async def get_route_predictions(lat: float, lon: float):
+
+    return await predictions(lat=lat, lon=lon)
+
+
+configure_routing(
+    get_hazard_data,
+    get_predictions=get_route_predictions
+)
 
 app.include_router(router)
 

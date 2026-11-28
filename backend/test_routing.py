@@ -1,4 +1,8 @@
-from routing import evaluate_route
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+import routing
+from routing import Position, configure_routing, evaluate_route, router
 
 
 HAZARDS = [
@@ -8,57 +12,54 @@ HAZARDS = [
         "lat": 45.75,
         "lon": 21.23,
         "radius_m": 500,
-        "label": "Test flood"
+        "label": "Test flood",
     }
 ]
 
 
-def make_route(coordinates):
-
-    return {
+def make_route(coordinates, steps=None):
+    route = {
         "geometry": {
             "type": "LineString",
-            "coordinates": coordinates
+            "coordinates": coordinates,
         },
         "distance": 3000,
-        "duration": 300
+        "duration": 300,
     }
+    if steps is not None:
+        route["legs"] = [{"steps": steps}]
+    return route
 
 
 def test_intersecting_route():
-
     route = make_route([
         [21.21, 45.75],
-        [21.25, 45.75]
+        [21.25, 45.75],
     ])
 
-    result = evaluate_route(
-        route,
-        HAZARDS
-    )
+    result = evaluate_route(route, HAZARDS)
 
     assert result["blocked"] is True
     assert result["risk"] == 1
+    assert result["hazard_distance_m"] > 900
+    assert result["min_hazard_distance_m"] == 0.0
 
 
 def test_non_intersecting_route():
-
     route = make_route([
         [21.21, 45.78],
-        [21.25, 45.78]
+        [21.25, 45.78],
     ])
 
-    result = evaluate_route(
-        route,
-        HAZARDS
-    )
+    result = evaluate_route(route, HAZARDS)
 
     assert result["blocked"] is False
     assert result["risk"] == 0
+    assert result["hazard_distance_m"] == 0.0
+    assert result["min_hazard_distance_m"] > 2000
 
 
 def test_polygon():
-
     polygon_hazards = [
         {
             "id": 2,
@@ -70,33 +71,259 @@ def test_polygon():
                     [21.235, 45.745],
                     [21.235, 45.755],
                     [21.225, 45.755],
-                    [21.225, 45.745]
-                ]]
-            }
+                    [21.225, 45.745],
+                ]],
+            },
         }
     ]
 
     route = make_route([
         [21.21, 45.75],
-        [21.25, 45.75]
+        [21.25, 45.75],
     ])
 
-    result = evaluate_route(
-        route,
-        polygon_hazards
-    )
+    result = evaluate_route(route, polygon_hazards)
 
     assert result["blocked"] is True
 
 
 def test_no_hazards():
-
     route = make_route([
         [21.21, 45.75],
-        [21.25, 45.75]
+        [21.25, 45.75],
     ])
 
     result = evaluate_route(route, [])
 
     assert result["risk"] == 0
     assert result["blocked"] is False
+    assert result["min_hazard_distance_m"] is None
+
+
+def test_evaluate_route_parses_steps():
+    steps = [
+        {
+            "maneuver": {"type": "depart", "modifier": "straight", "location": [21.21, 45.75]},
+            "name": "Bulevardul Eroilor",
+            "distance": 420.0,
+            "duration": 45.0,
+        },
+        {
+            "maneuver": {"type": "turn", "modifier": "right", "location": [21.22, 45.75]},
+            "name": "Strada Ripensia",
+            "distance": 600.0,
+            "duration": 60.0,
+        },
+        {
+            "maneuver": {"type": "roundabout", "exit": 2, "location": [21.23, 45.76]},
+            "name": "Calea Șagului",
+            "distance": 300.0,
+            "duration": 30.0,
+        },
+        {
+            "maneuver": {"type": "arrive", "location": [21.25, 45.76]},
+            "name": "",
+            "distance": 0.0,
+            "duration": 0.0,
+        },
+    ]
+    route = make_route([[21.21, 45.75], [21.25, 45.76]], steps=steps)
+
+    result = evaluate_route(route, [])
+
+    assert len(result["steps"]) == 4
+    assert "Bulevardul Eroilor" in result["steps"][0]["instruction"]
+    assert "dreapta" in result["steps"][1]["instruction"]
+    assert "ieșirea 2" in result["steps"][2]["instruction"]
+    assert result["steps"][3]["instruction"] == "Ai ajuns la destinație"
+    assert result["steps"][1]["location"] == {"lat": 45.75, "lon": 21.22}
+
+
+def _build_test_app(hazards_fn, predictions_fn=None):
+    routing.router.routes.clear()
+    configure_routing(hazards_fn, get_predictions=predictions_fn)
+    test_app = FastAPI()
+    test_app.include_router(router)
+    return TestClient(test_app)
+
+
+def test_post_route_finds_safe_detour_and_sorts_safest_first(monkeypatch):
+    async def fake_fetch_osrm(client, waypoints, *, alternatives=True, include_steps=True):
+        if len(waypoints) == 2:
+            return [
+                {
+                    "geometry": {
+                        "type": "LineString",
+                        "coordinates": [[21.21, 45.75], [21.25, 45.75]],
+                    },
+                    "distance": 3100,
+                    "duration": 240,
+                    "legs": [{"steps": []}],
+                }
+            ]
+        via = waypoints[1]
+        if via.lat > 45.755:
+            return [
+                {
+                    "geometry": {
+                        "type": "LineString",
+                        "coordinates": [
+                            [21.21, 45.75],
+                            [via.lon, via.lat],
+                            [21.25, 45.75],
+                        ],
+                    },
+                    "distance": 4500,
+                    "duration": 420,
+                    "legs": [{"steps": []}],
+                }
+            ]
+        return [
+            {
+                "geometry": {
+                    "type": "LineString",
+                    "coordinates": [[21.21, 45.75], [21.23, 45.75], [21.25, 45.75]],
+                },
+                "distance": 3200,
+                "duration": 260,
+                "legs": [{"steps": []}],
+            }
+        ]
+
+    monkeypatch.setattr(routing, "_fetch_osrm", fake_fetch_osrm)
+
+    # Verified mode: detour becomes recommended
+    client_verified = _build_test_app(lambda: {"hazards": HAZARDS, "status": "verified"})
+    resp = client_verified.post(
+        "/route",
+        json={"origin": {"lat": 45.75, "lon": 21.21}, "destination": {"lat": 45.75, "lon": 21.25}},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["status"] == "review_required"
+    assert body["detour_found"] is True
+    assert body["recommended"]["blocked"] is False
+    assert body["recommended"]["is_detour"] is True
+    assert body["alternatives"][0]["blocked"] is False
+
+    # Demo/unverified mode: safest route must still be alternatives[0] even if slower
+    client_demo = _build_test_app(lambda: {"hazards": HAZARDS, "status": "demo"})
+    resp_demo = client_demo.post(
+        "/route",
+        json={"origin": {"lat": 45.75, "lon": 21.21}, "destination": {"lat": 45.75, "lon": 21.25}},
+    )
+    assert resp_demo.status_code == 200
+    body_demo = resp_demo.json()
+    assert body_demo["status"] == "unverified"
+    assert body_demo["recommended"] is None
+    assert body_demo["detour_found"] is True
+    assert body_demo["alternatives"][0]["blocked"] is False
+    assert body_demo["alternatives"][0]["is_detour"] is True
+
+
+def test_post_route_with_predictions(monkeypatch):
+    async def fake_fetch_osrm(client, waypoints, *, alternatives=True, include_steps=True):
+        if len(waypoints) == 2:
+            return [
+                {
+                    "geometry": {
+                        "type": "LineString",
+                        "coordinates": [[21.21, 45.75], [21.25, 45.75]],
+                    },
+                    "distance": 3100,
+                    "duration": 240,
+                    "legs": [{"steps": []}],
+                }
+            ]
+        via = waypoints[1]
+        return [
+            {
+                "geometry": {
+                    "type": "LineString",
+                    "coordinates": [[21.21, 45.75], [via.lon, via.lat], [21.25, 45.75]],
+                },
+                "distance": 18000,
+                "duration": 900,
+                "legs": [{"steps": []}],
+            }
+        ]
+
+    async def fake_predictions(lat, lon):
+        return [
+            {"id": 1, "type": "flood", "risk": 0.85, "lat": 45.75, "lon": 21.23, "label": "High flood risk"},
+            {"id": 2, "type": "fire", "risk": 0.25, "lat": 45.75, "lon": 21.24, "label": "Low fire risk"},
+        ]
+
+    monkeypatch.setattr(routing, "_fetch_osrm", fake_fetch_osrm)
+    client = _build_test_app(
+        lambda: {"hazards": [], "status": "verified"},
+        predictions_fn=fake_predictions,
+    )
+
+    resp_off = client.post(
+        "/route",
+        json={
+            "origin": {"lat": 45.75, "lon": 21.21},
+            "destination": {"lat": 45.75, "lon": 21.25},
+            "include_predictions": False,
+        },
+    )
+    assert resp_off.status_code == 200
+    assert resp_off.json()["recommended"]["is_detour"] is False
+
+    resp_on = client.post(
+        "/route",
+        json={
+            "origin": {"lat": 45.75, "lon": 21.21},
+            "destination": {"lat": 45.75, "lon": 21.25},
+            "include_predictions": True,
+        },
+    )
+    assert resp_on.status_code == 200
+    data_on = resp_on.json()
+    assert data_on["detour_found"] is True
+    assert data_on["recommended"]["is_detour"] is True
+
+
+def test_geocode_endpoint(monkeypatch):
+    class FakeResponse:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return [
+                {
+                    "display_name": "Giurgiu, România",
+                    "name": "Giurgiu",
+                    "lat": "43.9037",
+                    "lon": "25.9699",
+                    "type": "city",
+                }
+            ]
+
+    class FakeAsyncClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def get(self, *args, **kwargs):
+            return FakeResponse()
+
+    monkeypatch.setattr(routing.httpx, "AsyncClient", FakeAsyncClient)
+    client = _build_test_app(lambda: {"hazards": [], "status": "demo"})
+
+    resp = client.get("/geocode", params={"q": "Giurgiu"})
+    assert resp.status_code == 200
+    items = resp.json()
+    assert len(items) == 1
+    assert items[0]["name"] == "Giurgiu, România"
+    assert items[0]["short_name"] == "Giurgiu"
+    assert items[0]["lat"] == 43.9037
+
+    bad = client.get("/geocode", params={"q": "a"})
+    assert bad.status_code == 422

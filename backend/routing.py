@@ -1,15 +1,21 @@
+import asyncio
+import math
 import httpx
+import numpy as np
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
-from shapely.geometry import Point, LineString, shape
-from shapely.ops import transform
 from pyproj import CRS, Transformer
+from shapely import transform as shapely_transform
+from shapely.geometry import LineString, Point, shape
+from shapely.ops import unary_union
 
 
 router = APIRouter()
 
 OSRM_URL = "https://router.project-osrm.org"
+NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
+USER_AGENT = "SafeWay.NET/1.0 (humanitarian-routing-prototype)"
 
 NATURAL_HAZARDS = {
     "flood",
@@ -17,7 +23,39 @@ NATURAL_HAZARDS = {
     "wildfire",
     "landslide",
     "earthquake",
-    "storm"
+    "storm",
+}
+
+DETOUR_CLEARANCES_M = (350.0, 900.0, 2200.0)
+
+_MANEUVER_TEXT = {
+    "depart": "Pornește",
+    "arrive": "Ai ajuns la destinație",
+    "roundabout": "Intră în sensul giratoriu",
+    "rotary": "Intră în sensul giratoriu",
+    "exit roundabout": "Ieși din sensul giratoriu",
+    "exit rotary": "Ieși din sensul giratoriu",
+    "merge": "Încadrează-te",
+    "fork": "La bifurcație",
+    "end of road": "La capătul drumului",
+    "on ramp": "Urcă pe bretea",
+    "off ramp": "Coboară pe bretea",
+    "new name": "Continuă",
+    "continue": "Continuă",
+    "notification": "Continuă",
+    "turn": "Virează",
+    "roundabout turn": "La sensul giratoriu",
+}
+
+_MODIFIER_TEXT = {
+    "left": "la stânga",
+    "right": "la dreapta",
+    "slight left": "ușor la stânga",
+    "slight right": "ușor la dreapta",
+    "sharp left": "strâns la stânga",
+    "sharp right": "strâns la dreapta",
+    "uturn": "întoarce (U-turn)",
+    "straight": "înainte",
 }
 
 
@@ -29,241 +67,584 @@ class Position(BaseModel):
 class RouteRequest(BaseModel):
     origin: Position
     destination: Position
+    include_predictions: bool = False
+    include_steps: bool = True
 
 
-def create_transformer(lat, lon):
-
+def create_transformer(lat, lon, reverse=False):
     local_crs = CRS.from_proj4(
         f"+proj=aeqd +lat_0={lat} "
         f"+lon_0={lon} +datum=WGS84 +units=m"
     )
-
+    if reverse:
+        return Transformer.from_crs(
+            local_crs,
+            "EPSG:4326",
+            always_xy=True,
+        )
     return Transformer.from_crs(
         "EPSG:4326",
         local_crs,
-        always_xy=True
+        always_xy=True,
     )
 
 
+def project_geometry(geometry, transformer):
+    def _transform_coords(coords):
+        if len(coords) == 0:
+            return coords
+        x, y = transformer.transform(coords[:, 0], coords[:, 1])
+        return np.column_stack((x, y))
+
+    return shapely_transform(geometry, _transform_coords)
+
+
 def hazard_geometry(hazard, transformer):
-
     if hazard.get("geometry"):
-
         geometry = shape(hazard["geometry"])
 
-        if geometry.geom_type not in (
-            "Polygon", "MultiPolygon"
-        ):
+        if geometry.geom_type not in ("Polygon", "MultiPolygon"):
             raise ValueError("Invalid hazard geometry")
 
         if geometry.is_empty or not geometry.is_valid:
             raise ValueError("Invalid hazard polygon")
 
-        return transform(
-            transformer.transform,
-            geometry
-        )
+        return project_geometry(geometry, transformer)
 
     point = Point(
         float(hazard["lon"]),
-        float(hazard["lat"])
+        float(hazard["lat"]),
     )
 
     radius = float(hazard["radius_m"])
-
     if radius <= 0:
         raise ValueError("Invalid hazard radius")
 
-    projected_point = transform(
-        transformer.transform,
-        point
-    )
-
+    projected_point = project_geometry(point, transformer)
     return projected_point.buffer(radius)
 
 
-def evaluate_route(route, hazards):
+def _format_step_instruction(step):
+    maneuver = step.get("maneuver") or {}
+    m_type = (maneuver.get("type") or "continue").lower()
+    modifier = (maneuver.get("modifier") or "").lower()
+    exit_num = maneuver.get("exit")
+    street = (step.get("name") or step.get("ref") or "").strip()
 
+    if m_type == "arrive":
+        return "Ai ajuns la destinație"
+
+    base = _MANEUVER_TEXT.get(m_type, "Continuă")
+    mod_text = _MODIFIER_TEXT.get(modifier, "")
+
+    if m_type in ("roundabout", "rotary", "roundabout turn") and exit_num:
+        action = f"{base}, ia ieșirea {exit_num}"
+    elif m_type == "depart":
+        action = f"{base} spre {mod_text}" if mod_text else base
+    elif mod_text == "întoarce (U-turn)":
+        action = "Întoarce"
+    elif mod_text:
+        action = f"{base} {mod_text}"
+    else:
+        action = base
+
+    if street:
+        return f"{action} pe {street}"
+    return action
+
+
+def parse_osrm_steps(route):
+    parsed = []
+    for leg in route.get("legs") or []:
+        for step in leg.get("steps") or []:
+            maneuver = step.get("maneuver") or {}
+            loc = maneuver.get("location") or []
+            location = (
+                {"lat": float(loc[1]), "lon": float(loc[0])}
+                if len(loc) >= 2
+                else None
+            )
+            m_type = maneuver.get("type") or "continue"
+            distance_m = round(float(step.get("distance", 0.0)), 1)
+            if distance_m == 0 and m_type not in ("depart", "arrive"):
+                continue
+            parsed.append({
+                "instruction": _format_step_instruction(step),
+                "type": m_type,
+                "modifier": maneuver.get("modifier"),
+                "exit": maneuver.get("exit"),
+                "street": (step.get("name") or step.get("ref") or "").strip(),
+                "distance_m": distance_m,
+                "duration_s": round(float(step.get("duration", 0.0)), 1),
+                "location": location,
+            })
+    return parsed
+
+
+def _build_hazard_geometries(hazards, transformer):
+    geometries = []
+    for hazard in hazards:
+        if hazard.get("type") not in NATURAL_HAZARDS:
+            continue
+        geometries.append((hazard, hazard_geometry(hazard, transformer)))
+    return geometries
+
+
+def evaluate_route(route, hazards, *, is_detour=False):
     coordinates = route["geometry"]["coordinates"]
 
     if len(coordinates) < 2:
         raise ValueError("Invalid route")
 
     lon, lat = coordinates[0]
-
     transformer = create_transformer(lat, lon)
-
-    line = LineString(coordinates)
-
-    projected_line = transform(
-        transformer.transform,
-        line
-    )
+    projected_line = project_geometry(LineString(coordinates), transformer)
 
     intersections = []
     blocked = False
+    hazard_distance_m = 0.0
+    min_hazard_distance_m = None
 
-    for hazard in hazards:
-
-        if hazard.get("type") not in NATURAL_HAZARDS:
-            continue
-
-        geometry = hazard_geometry(
-            hazard,
-            transformer
-        )
+    for hazard, geometry in _build_hazard_geometries(hazards, transformer):
+        dist_m = float(projected_line.distance(geometry))
+        if min_hazard_distance_m is None or dist_m < min_hazard_distance_m:
+            min_hazard_distance_m = dist_m
 
         if projected_line.intersects(geometry):
-
+            overlap = projected_line.intersection(geometry)
+            overlap_len = float(getattr(overlap, "length", 0.0))
+            hazard_distance_m += overlap_len
             intersections.append({
                 "id": hazard.get("id"),
                 "type": hazard.get("type"),
-                "label": hazard.get("label")
+                "label": hazard.get("label"),
+                "source": hazard.get("source"),
             })
-
             blocked = True
+
+    distance_m = float(route.get("distance", 0.0))
+    duration_s = float(route.get("duration", 0.0))
 
     return {
         "pts": [
-            {"lat": lat, "lon": lon}
-            for lon, lat in coordinates
+            {"lat": p_lat, "lon": p_lon}
+            for p_lon, p_lat in coordinates
         ],
-        "km": round(route["distance"] / 1000, 1),
-        "minutes": round(route["duration"] / 60),
+        "km": round(distance_m / 1000, 1),
+        "distance_m": round(distance_m),
+        "minutes": round(duration_s / 60),
+        "duration_s": round(duration_s),
         "risk": len(intersections),
         "intersections": intersections,
-        "blocked": blocked
+        "blocked": blocked,
+        "hazard_distance_m": round(hazard_distance_m, 1),
+        "min_hazard_distance_m": (
+            round(min_hazard_distance_m, 1)
+            if min_hazard_distance_m is not None
+            else None
+        ),
+        "is_detour": is_detour,
+        "steps": parse_osrm_steps(route),
     }
 
 
-async def get_osrm_routes(origin, destination):
-
-    url = (
-        f"{OSRM_URL}/route/v1/driving/"
-        f"{origin.lon},{origin.lat};"
-        f"{destination.lon},{destination.lat}"
-    )
-
+async def _fetch_osrm(
+    client,
+    waypoints,
+    *,
+    alternatives=True,
+    include_steps=True,
+):
+    coords = ";".join(f"{pt.lon},{pt.lat}" for pt in waypoints)
+    url = f"{OSRM_URL}/route/v1/driving/{coords}"
     params = {
-        "alternatives": "3",
+        "alternatives": "3" if (alternatives and len(waypoints) == 2) else "false",
         "overview": "full",
         "geometries": "geojson",
-        "steps": "false"
+        "steps": "true" if include_steps else "false",
     }
 
     try:
-
-        async with httpx.AsyncClient(
-            timeout=20
-        ) as client:
-
-            response = await client.get(
-                url,
-                params=params
-            )
-
-            response.raise_for_status()
-
-            data = response.json()
-
-    except httpx.HTTPError:
-
+        response = await client.get(url, params=params)
+        response.raise_for_status()
+        data = response.json()
+    except httpx.HTTPError as error:
         raise HTTPException(
             status_code=503,
-            detail="Routing service unavailable"
-        )
+            detail="Routing service unavailable",
+        ) from error
 
     if data.get("code") != "Ok":
-
         raise HTTPException(
             status_code=404,
-            detail="No route found"
+            detail="No route found",
         )
 
     routes = data.get("routes", [])
-
     if not routes:
-
         raise HTTPException(
             status_code=404,
-            detail="No route found"
+            detail="No route found",
         )
 
     return routes
 
 
-def configure_routing(get_hazards):
+async def get_osrm_routes(origin, destination, *, include_steps=True):
+    async with httpx.AsyncClient(timeout=20) as client:
+        return await _fetch_osrm(
+            client,
+            [origin, destination],
+            alternatives=True,
+            include_steps=include_steps,
+        )
+
+
+def _extract_vertices(geometry):
+    if geometry.geom_type == "Polygon":
+        return list(geometry.exterior.coords)
+    if geometry.geom_type == "MultiPolygon":
+        pts = []
+        for poly in geometry.geoms:
+            pts.extend(poly.exterior.coords)
+        return pts
+    return []
+
+
+def _generate_detour_waypoints(origin, destination, blocking_geoms, all_hazard_union):
+    if not blocking_geoms:
+        return []
+
+    mid_lat = (origin.lat + destination.lat) / 2
+    mid_lon = (origin.lon + destination.lon) / 2
+    to_metric = create_transformer(mid_lat, mid_lon)
+    to_wgs84 = create_transformer(mid_lat, mid_lon, reverse=True)
+
+    ox, oy = to_metric.transform(origin.lon, origin.lat)
+    dx_end, dy_end = to_metric.transform(destination.lon, destination.lat)
+
+    vx = dx_end - ox
+    vy = dy_end - oy
+    seg_len = math.hypot(vx, vy)
+    if seg_len < 1.0:
+        return []
+
+    ux, uy = vx / seg_len, vy / seg_len
+    nx_left, ny_left = -uy, ux
+
+    blocker_union = unary_union(blocking_geoms)
+    vertices = _extract_vertices(blocker_union)
+    if not vertices:
+        return []
+
+    max_left_proj = -float("inf")
+    max_left_pt = None
+    min_left_proj = float("inf")
+    max_right_pt = None
+
+    for px, py in vertices:
+        rel_x, rel_y = px - ox, py - oy
+        lat_proj = rel_x * nx_left + rel_y * ny_left
+        if lat_proj > max_left_proj:
+            max_left_proj = lat_proj
+            max_left_pt = (px, py)
+        if lat_proj < min_left_proj:
+            min_left_proj = lat_proj
+            max_right_pt = (px, py)
+
+    candidates_metric = []
+    for clearance in DETOUR_CLEARANCES_M:
+        if max_left_pt is not None:
+            candidates_metric.append((
+                max_left_pt[0] + clearance * nx_left,
+                max_left_pt[1] + clearance * ny_left,
+            ))
+        if max_right_pt is not None:
+            candidates_metric.append((
+                max_right_pt[0] - clearance * nx_left,
+                max_right_pt[1] - clearance * ny_left,
+            ))
+
+    # Also add ahead/behind diagonal bypass points around the blocker bounding box
+    # for cases where the road network connects perpendicular corridors upstream/downstream.
+    cx, cy = blocker_union.centroid.x, blocker_union.centroid.y
+    span = max(
+        blocker_union.bounds[2] - blocker_union.bounds[0],
+        blocker_union.bounds[3] - blocker_union.bounds[1],
+    )
+    diag_offset = span * 0.65 + 400.0
+    for side in (1.0, -1.0):
+        candidates_metric.append((
+            cx + side * diag_offset * nx_left - 0.35 * diag_offset * ux,
+            cy + side * diag_offset * ny_left - 0.35 * diag_offset * uy,
+        ))
+
+    selected = []
+    for wx, wy in candidates_metric:
+        pt = Point(wx, wy)
+        if all_hazard_union is not None and all_hazard_union.contains(pt):
+            continue
+        if any(math.hypot(wx - sx, wy - sy) < 120.0 for sx, sy in selected):
+            continue
+        selected.append((wx, wy))
+
+    waypoints = []
+    for wx, wy in selected:
+        lon, lat = to_wgs84.transform(wx, wy)
+        if -90.0 <= lat <= 90.0 and -180.0 <= lon <= 180.0:
+            waypoints.append(Position(lat=lat, lon=lon))
+
+    return waypoints
+
+
+def _route_signature(evaluated):
+    pts = evaluated["pts"]
+    mid = pts[len(pts) // 2]
+    return (
+        evaluated["distance_m"],
+        evaluated["duration_s"],
+        round(mid["lat"], 3),
+        round(mid["lon"], 3),
+    )
+
+
+def _route_sort_key(evaluated):
+    return (
+        evaluated["blocked"],
+        evaluated["risk"],
+        evaluated["hazard_distance_m"],
+        evaluated["minutes"],
+        evaluated["km"],
+    )
+
+
+async def _find_detour_routes(
+    client,
+    origin,
+    destination,
+    hazards,
+    initial_osrm_routes,
+    *,
+    include_steps=True,
+):
+    mid_lat = (origin.lat + destination.lat) / 2
+    mid_lon = (origin.lon + destination.lon) / 2
+    transformer = create_transformer(mid_lat, mid_lon)
+
+    hazard_pairs = _build_hazard_geometries(hazards, transformer)
+    if not hazard_pairs:
+        return []
+
+    all_hazard_union = unary_union([geom for _, geom in hazard_pairs])
+    orig_pt = project_geometry(Point(origin.lon, origin.lat), transformer)
+    dest_pt = project_geometry(Point(destination.lon, destination.lat), transformer)
+    if all_hazard_union.contains(orig_pt) or all_hazard_union.contains(dest_pt):
+        return []
+
+    blocking_geoms = []
+    for raw_route in initial_osrm_routes:
+        line = project_geometry(LineString(raw_route["geometry"]["coordinates"]), transformer)
+        for _, geom in hazard_pairs:
+            if line.intersects(geom):
+                blocking_geoms.append(geom)
+
+    waypoints = _generate_detour_waypoints(
+        origin,
+        destination,
+        blocking_geoms,
+        all_hazard_union,
+    )
+    if not waypoints:
+        return []
+
+    jobs = [
+        _fetch_osrm(
+            client,
+            [origin, via, destination],
+            alternatives=False,
+            include_steps=include_steps,
+        )
+        for via in waypoints
+    ]
+    results = await asyncio.gather(*jobs, return_exceptions=True)
+
+    detours = []
+    for res in results:
+        if isinstance(res, list):
+            detours.extend(res)
+
+    return detours
+
+
+def _prediction_to_hazards(predictions):
+    converted = []
+    for index, item in enumerate(predictions or [], 1):
+        if item.get("risk", 0) < 0.6:
+            continue
+        h_type = item.get("type")
+        if h_type not in NATURAL_HAZARDS:
+            continue
+        lat = item.get("lat")
+        lon = item.get("lon")
+        if lat is None or lon is None:
+            continue
+        converted.append({
+            "id": f"pred-{item.get('id', index)}",
+            "type": h_type,
+            "lat": float(lat),
+            "lon": float(lon),
+            "radius_m": 5000.0,
+            "label": item.get("label") or f"Predicted {h_type} risk",
+            "source": "prediction",
+        })
+    return converted
+
+
+def configure_routing(get_hazards, get_predictions=None):
+
+    @router.get("/geocode")
+    async def geocode_address(q: str = Query(..., min_length=2, max_length=200)):
+        query = q.strip()
+        if len(query) < 2:
+            raise HTTPException(status_code=400, detail="Query too short")
+
+        params = {
+            "q": query,
+            "format": "jsonv2",
+            "limit": 6,
+            "addressdetails": 1,
+        }
+        headers = {"User-Agent": USER_AGENT}
+
+        try:
+            async with httpx.AsyncClient(timeout=10) as client:
+                response = await client.get(NOMINATIM_URL, params=params, headers=headers)
+                response.raise_for_status()
+                items = response.json()
+        except httpx.HTTPError as error:
+            raise HTTPException(
+                status_code=503,
+                detail="Geocoding service unavailable",
+            ) from error
+
+        results = []
+        for item in items:
+            try:
+                lat = float(item["lat"])
+                lon = float(item["lon"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            display_name = item.get("display_name") or query
+            short_name = item.get("name") or display_name.split(",")[0].strip()
+            results.append({
+                "name": display_name,
+                "short_name": short_name,
+                "lat": lat,
+                "lon": lon,
+                "type": item.get("type", ""),
+            })
+        return results
 
     @router.post("/route")
     async def calculate_route(request: RouteRequest):
-
         hazard_data = get_hazards()
-
-        hazards = hazard_data.get("hazards", [])
+        hazards = list(hazard_data.get("hazards", []))
         data_status = hazard_data.get("status", "unknown")
 
-        routes = await get_osrm_routes(
-            request.origin,
-            request.destination
-        )
+        if request.include_predictions and get_predictions is not None:
+            try:
+                mid_lat = (request.origin.lat + request.destination.lat) / 2
+                mid_lon = (request.origin.lon + request.destination.lon) / 2
+                preds = await asyncio.wait_for(
+                    get_predictions(mid_lat, mid_lon),
+                    timeout=5.0,
+                )
+                hazards.extend(_prediction_to_hazards(preds))
+            except Exception:
+                pass
 
-        try:
-
-            evaluated_routes = [
-                evaluate_route(route, hazards)
-                for route in routes
-            ]
-
-        except (ValueError, KeyError, TypeError):
-
-            raise HTTPException(
-                status_code=503,
-                detail="Invalid hazard data"
+        async with httpx.AsyncClient(timeout=20) as client:
+            osrm_routes = await _fetch_osrm(
+                client,
+                [request.origin, request.destination],
+                alternatives=True,
+                include_steps=request.include_steps,
             )
 
-        evaluated_routes.sort(
-            key=lambda route: route["minutes"]
-        )
+            try:
+                evaluated_routes = [
+                    evaluate_route(route, hazards, is_detour=False)
+                    for route in osrm_routes
+                ]
+            except (ValueError, KeyError, TypeError) as error:
+                raise HTTPException(
+                    status_code=503,
+                    detail="Invalid hazard data",
+                ) from error
 
-        acceptable = [
-            route
-            for route in evaluated_routes
-            if not route["blocked"]
-        ]
+            if all(route["blocked"] for route in evaluated_routes):
+                detour_osrm_routes = await _find_detour_routes(
+                    client,
+                    request.origin,
+                    request.destination,
+                    hazards,
+                    osrm_routes,
+                    include_steps=request.include_steps,
+                )
+                for detour_raw in detour_osrm_routes:
+                    try:
+                        evaluated_routes.append(
+                            evaluate_route(detour_raw, hazards, is_detour=True)
+                        )
+                    except (ValueError, KeyError, TypeError):
+                        continue
+
+        deduped = []
+        seen = set()
+        for route in sorted(evaluated_routes, key=_route_sort_key):
+            sig = _route_signature(route)
+            if sig in seen:
+                continue
+            seen.add(sig)
+            deduped.append(route)
+
+        acceptable = [route for route in deduped if not route["blocked"]]
+        detour_found = any(route["is_detour"] and not route["blocked"] for route in deduped)
 
         if not acceptable:
-
             return {
                 "status": "no_acceptable_route",
                 "recommended": None,
-                "alternatives": evaluated_routes,
+                "alternatives": deduped,
                 "data_status": data_status,
+                "detour_found": False,
                 "message": (
                     "All available routes intersect "
                     "known natural hazard areas."
-                )
+                ),
             }
 
         if data_status != "verified":
-
             return {
                 "status": "unverified",
                 "recommended": None,
-                "alternatives": evaluated_routes,
+                "alternatives": deduped,
                 "data_status": data_status,
+                "detour_found": detour_found,
                 "message": (
                     "Hazard data is incomplete or "
                     "demonstrative. Routes are unverified."
-                )
+                ),
             }
 
         return {
             "status": "review_required",
             "recommended": acceptable[0],
-            "alternatives": evaluated_routes,
+            "alternatives": deduped,
             "data_status": data_status,
+            "detour_found": detour_found,
             "message": (
                 "No intersection with known natural "
                 "hazard areas. Operator review required."
-            )
+            ),
         }
