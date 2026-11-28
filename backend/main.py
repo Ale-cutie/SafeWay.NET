@@ -1,26 +1,30 @@
 from dotenv import load_dotenv, find_dotenv
 load_dotenv(find_dotenv())
-
-import csv
-from pathlib import Path
+import asyncio
+import time
 from typing import Any
+import httpx
 
 from fastapi import FastAPI, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
-
 from demo_hazards import (
     compute_demo_routes,
     get_scenario,
     list_scenarios,
     search_demo_places,
 )
+from predictors.flood import flood_risk
+from predictors.fire import fire_risk, get_fire_unsafe_zones
+from predictors.quake import quake_activity
 from routing import (
     RouteRequest,
     configure_routing,
     router as routing_router,
 )
 from web_demo import router as web_demo_router
+import csv
+from pathlib import Path
 
 app = FastAPI(
     title="SafeWay.NET API",
@@ -38,6 +42,7 @@ app.add_middleware(
 _active_scenario = get_scenario("csv_unsafe_zones")
 HAZARDS: list[dict[str, Any]] = _active_scenario["hazards"]
 HAZARD_STATUS = "csv"
+_cache: dict[tuple, tuple[float, list]] = {}
 
 
 class HazardCreateRequest(BaseModel):
@@ -172,35 +177,47 @@ async def predictions(
     step: float = 0.5,
 ):
     base_dir = Path(__file__).resolve().parent
+
     csv_files = [
         base_dir / "unsafe_fire_zones.csv",
         base_dir / "unsafe_flood_zones.csv",
     ]
 
-    existing_files = [path for path in csv_files if path.exists()]
+    existing_files = [
+        path for path in csv_files if path.exists()
+    ]
+
     if not existing_files:
         raise HTTPException(
             status_code=404,
-            detail="Neither unsafe_fire_zones.csv nor unsafe_flood_zones.csv was found",
+            detail="Prediction CSV files not found",
         )
 
     output = []
 
     for csv_path in existing_files:
+
+        file_predictions = []
+
         with open(
             csv_path,
             mode="r",
             encoding="utf-8-sig",
             newline="",
         ) as file:
+
             reader = csv.DictReader(file)
 
             for row in reader:
+
                 if row.get("unsafe", "").strip().lower() != "true":
                     continue
 
-                clean_label = row["label"].replace("Incendiu:", "Temp:")
-                output.append({
+                clean_label = row["label"].replace(
+                    "Incendiu:", "Temp:"
+                )
+
+                file_predictions.append({
                     "type": row["hazard_type"],
                     "risk": float(row["risk"]),
                     "lat": float(row["lat"]),
@@ -210,23 +227,35 @@ async def predictions(
                     "source": csv_path.name,
                 })
 
+        # Sort predictions separately for each CSV
+        file_predictions.sort(
+            key=lambda result: result["risk"],
+            reverse=True,
+        )
+
+        # Always include the top 3 predictions
+        top_3 = file_predictions[:3]
+
+        # Include remaining predictions above 50%
+        high_risk = [
+            result
+            for result in file_predictions[3:]
+            if result["risk"] > 0.50
+        ]
+
+        output.extend(top_3 + high_risk)
+
+    # Sort all selected predictions
     output.sort(
         key=lambda result: result["risk"],
         reverse=True,
     )
 
+    # Assign unique IDs
     for index, result in enumerate(output, start=1):
         result["id"] = index
 
-    top_3 = output[:3]
-
-    high_risk = [
-        result
-        for result in output[3:]
-        if result["risk"] > 0.50
-    ]
-
-    return top_3 + high_risk
+    return output
 
 
 async def get_route_predictions(lat: float, lon: float):
