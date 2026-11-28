@@ -12,6 +12,7 @@ import Predictions from './src/screens/Predictions';
 import Gps from './src/screens/Gps';
 import GpsRoute from './src/screens/GpsRoute';
 import Account from './src/screens/Account';
+import Chat from './src/screens/Chat';
 const Stack = createNativeStackNavigator();
 export default function App() {
   if (Platform.OS === 'web') // aplicație NATIVĂ: rulează în Expo Go pe telefon, nu în browser
@@ -29,6 +30,7 @@ export default function App() {
           <Stack.Screen name="Gps" component={Gps} />
           <Stack.Screen name="GpsRoute" component={GpsRoute} options={{ animation: 'fade' }} />
           <Stack.Screen name="Account" component={Account} />
+          <Stack.Screen name="Chat" component={Chat} />
         </Stack.Navigator>
       </NavigationContainer>
     </AppProvider>

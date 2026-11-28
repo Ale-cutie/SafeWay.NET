@@ -4,12 +4,16 @@ import asyncio
 import time
 from typing import Any
 import httpx
+from chat.router import router as chat_router
+from chat.tools import configure_chat
 
 from fastapi import FastAPI, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from shapely.geometry import LineString
 
+from chat.router import router as chat_router
+from chat.tools import configure_chat
 from demo_hazards import (
     compute_demo_routes,
     get_scenario,
@@ -33,6 +37,7 @@ app = FastAPI(
     title="SafeWay.NET API",
     version="1.1.0",
 )
+app.include_router(chat_router)
 
 app.add_middleware(
     CORSMiddleware,
@@ -246,12 +251,6 @@ async def fire_zones(threshold: float = 0.03):
         return await get_fire_unsafe_zones(client, threshold=threshold)
 
 
-configure_routing(get_hazard_data)
-
-app.include_router(router)
-
-
-
 @app.get("/predictions")
 async def predictions(
     lat: float = 45.75,
@@ -309,9 +308,14 @@ configure_routing(
     get_hazard_data,
     get_predictions=get_route_predictions,
 )
+configure_chat(
+    hazards=get_hazard_data,
+    predictions=get_route_predictions,
+)
 
 app.include_router(routing_router)
 app.include_router(web_demo_router)
+app.include_router(chat_router)
 
 
 @app.post("/predict/flood-image")
