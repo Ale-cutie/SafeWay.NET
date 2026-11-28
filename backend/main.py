@@ -23,7 +23,8 @@ from routing import (
     router as routing_router,
 )
 from web_demo import router as web_demo_router
-
+import csv
+from pathlib import Path
 
 app = FastAPI(
     title="SafeWay.NET API",
@@ -175,47 +176,60 @@ async def predictions(
     lon: float = 21.23,
     step: float = 0.5,
 ):
-    key = (
-        round(lat, 1),
-        round(lon, 1),
-        step,
+    csv_path = (
+        Path(__file__).resolve().parent
+        / "unsafe_fire_zones.csv"
     )
 
-    if (
-        key in _cache
-        and time.time() - _cache[key][0] < 900
-    ):
-        return _cache[key][1]
+    if not csv_path.exists():
+        raise HTTPException(
+            status_code=404,
+            detail="unsafe_fire_zones.csv not found"
+        )
 
-    points = [
-        (lat, lon),
-        (lat + step, lon),
-        (lat - step, lon),
-        (lat, lon + step),
-        (lat, lon - step),
-    ]
+    output = []
 
-    async with httpx.AsyncClient(timeout=15) as client:
-        jobs = [
-            function(client, latitude, longitude)
-            for latitude, longitude in points
-            for function in (flood_risk, fire_risk)
-        ]
-        jobs.append(quake_activity(client, lat, lon))
-        results = await asyncio.gather(*jobs, return_exceptions=True)
+    with open(
+        csv_path,
+        mode="r",
+        encoding="utf-8-sig",
+        newline=""
+    ) as file:
 
-    output = [
+        reader = csv.DictReader(file)
+
+        for row in reader:
+
+            if row["unsafe"].strip().lower() != "true":
+                continue
+
+            output.append({
+                "id": int(row["rank"]),
+                "type": row["hazard_type"],
+                "risk": float(row["risk"]),
+                "lat": float(row["lat"]),
+                "lon": float(row["lon"]),
+                "label": (
+                    row["region"] + " | " + row["label"]
+                ),
+                "radius_m": float(row["radius_km"]) * 1000,
+                "source": "unsafe_fire_zones.csv"
+            })
+
+    output.sort(
+    key=lambda result: result["risk"],
+    reverse=True
+)
+
+    top_3 = output[:3]
+
+    high_risk = [
         result
-        for result in results
-        if isinstance(result, dict)
+        for result in output[3:]
+        if result["risk"] > 0.50
     ]
 
-    for index, result in enumerate(output, 1):
-        result["id"] = index
-
-    output.sort(key=lambda result: -result["risk"])
-    _cache[key] = (time.time(), output)
-    return output
+    return top_3 + high_risk
 
 
 async def get_route_predictions(lat: float, lon: float):
