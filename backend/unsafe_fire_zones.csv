@@ -1,0 +1,31 @@
+﻿rank,region,lat,lon,risk,risk_pct,radius_km,area_km2,max_temp_c,humidity_pct,wind_kmh,ndvi,active_hotspot,hazard_type,label,unsafe
+1,Gura Portiței - Grindul Lupilor,44.69,28.99,0.16,16.0,5.44,93.0,9.0,74.0,50.0,0.55,False,wildfire,"Incendiu: max 9°C, umiditate min 74%, vânt 50 km/h",True
+2,Brad - Depresiunea Bradului,46.13,22.79,0.04,4.0,3.42,36.7,8.0,34.0,14.0,0.55,False,wildfire,"Incendiu: max 8°C, umiditate min 34%, vânt 14 km/h",True
+3,Jibou - Dealurile Sălajului,47.26,23.26,0.04,4.0,3.3,34.2,6.0,42.0,16.0,0.55,False,wildfire,"Incendiu: max 6°C, umiditate min 42%, vânt 16 km/h",True
+4,Teregova - Munții Țarcu Sud,45.15,22.3,0.03,3.0,2.51,19.8,4.0,73.0,9.0,0.5,False,wildfire,"Incendiu: max 4°C, umiditate min 73%, vânt 9 km/h | NDVI 0.50",True
+5,Muntele Mic - Țarcu Vest,45.32,22.45,0.03,3.0,2.73,23.4,2.0,48.0,5.0,0.55,False,wildfire,"Incendiu: max 2°C, umiditate min 48%, vânt 5 km/h",True
+6,Băuțar - Porțile de Fier ale Transilvaniei,45.51,22.58,0.03,3.0,2.56,20.6,6.0,62.0,8.0,0.55,False,wildfire,"Incendiu: max 6°C, umiditate min 62%, vânt 8 km/h",True
+7,Lăpușnicu Mare - Valea Nerei,44.91,21.93,0.03,3.0,2.52,20.0,4.0,62.0,6.0,0.55,False,wildfire,"Incendiu: max 4°C, umiditate min 62%, vânt 6 km/h",True
+8,Semenic - Vârful Piatra Goznei,45.18,22.06,0.03,3.0,2.9,26.4,-0.0,48.0,12.0,0.55,False,wildfire,"Incendiu: max -0°C, umiditate min 48%, vânt 12 km/h",True
+9,Caransebeș - Dealurile Sebeșului,45.41,22.22,0.03,3.0,2.64,21.9,6.0,56.0,8.0,0.55,False,wildfire,"Incendiu: max 6°C, umiditate min 56%, vânt 8 km/h",True
+10,Margina - Pădurile Begheiului,45.86,22.28,0.03,3.0,3.12,30.6,8.0,43.0,17.0,0.55,False,wildfire,"Incendiu: max 8°C, umiditate min 43%, vânt 17 km/h",True
+11,Poiana Mare - Dunele Calafat,43.92,23.06,0.03,3.0,2.95,27.3,5.0,74.0,26.0,0.55,False,wildfire,"Incendiu: max 5°C, umiditate min 74%, vânt 26 km/h",True
+12,Sfântu Gheorghe - Grindul Sărăturile,44.9,29.58,0.03,3.0,3.36,35.5,9.0,69.0,45.0,0.55,False,wildfire,"Incendiu: max 9°C, umiditate min 69%, vânt 45 km/h",True
+13,Câmpulung Muscel - Dealurile Mateiaș,45.28,25.05,0.03,3.0,2.56,20.6,5.0,63.0,8.0,0.55,False,wildfire,"Incendiu: max 5°C, umiditate min 63%, vânt 8 km/h",True
+14,Moroeni - Versantul Sudic Bucegi,45.22,25.43,0.03,3.0,2.52,20.0,3.0,79.0,6.0,0.55,False,wildfire,"Incendiu: max 3°C, umiditate min 79%, vânt 6 km/h",True
+15,Pucioasa - Subcarpații Ialomiței,45.08,25.43,0.03,3.0,2.54,20.3,4.0,72.0,7.0,0.55,False,wildfire,"Incendiu: max 4°C, umiditate min 72%, vânt 7 km/h",True
+16,Sucevița - Obcina Mare,47.78,25.71,0.03,3.0,2.6,21.2,-4.0,62.0,10.0,0.55,False,wildfire,"Incendiu: max -4°C, umiditate min 62%, vânt 10 km/h",True
+17,Cugir - Munții Șureanu Nord,45.84,23.36,0.03,3.0,2.9,26.4,6.0,50.0,14.0,0.55,False,wildfire,"Incendiu: max 6°C, umiditate min 50%, vânt 14 km/h",True
+18,Abrud - Roșia Montană,46.28,23.06,0.03,3.0,3.38,35.9,5.0,30.0,16.0,0.55,False,wildfire,"Incendiu: max 5°C, umiditate min 30%, vânt 16 km/h",True
+19,Arieșeni - Munții Bihorului,46.48,22.75,0.03,3.0,3.1,30.2,5.0,32.0,7.0,0.55,False,wildfire,"Incendiu: max 5°C, umiditate min 32%, vânt 7 km/h",True
+20,Gârda de Sus - Scărișoara,46.46,22.82,0.03,3.0,3.1,30.2,4.0,32.0,7.0,0.55,False,wildfire,"Incendiu: max 4°C, umiditate min 32%, vânt 7 km/h",True
+21,Albac - Valea Arieșului,46.45,22.96,0.03,3.0,3.19,32.0,6.0,30.0,9.0,0.55,False,wildfire,"Incendiu: max 6°C, umiditate min 30%, vânt 9 km/h",True
+22,Câmpeni - Munții Gilăului Sud,46.36,23.04,0.03,3.0,3.31,34.4,6.0,28.0,12.0,0.55,False,wildfire,"Incendiu: max 6°C, umiditate min 28%, vânt 12 km/h",True
+23,Beliș - Lacul Fântânele,46.68,23.03,0.03,3.0,3.02,28.7,1.0,37.0,8.0,0.55,False,wildfire,"Incendiu: max 1°C, umiditate min 37%, vânt 8 km/h",True
+24,Mărișel - Platoul Gilău,46.67,23.11,0.03,3.0,3.02,28.7,0.0,37.0,8.0,0.55,False,wildfire,"Incendiu: max 0°C, umiditate min 37%, vânt 8 km/h",True
+25,Stâna de Vale - Munții Vlădeasa Vest,46.69,22.62,0.03,3.0,2.87,25.9,4.0,42.0,6.0,0.55,False,wildfire,"Incendiu: max 4°C, umiditate min 42%, vânt 6 km/h",True
+26,Pietroasa - Platoul Padiș,46.58,22.68,0.03,3.0,3.03,28.8,2.0,38.0,9.0,0.55,False,wildfire,"Incendiu: max 2°C, umiditate min 38%, vânt 9 km/h",True
+27,Șiria - Munții Zarandului,46.26,21.64,0.03,3.0,3.36,35.5,4.0,31.0,16.0,0.55,False,wildfire,"Incendiu: max 4°C, umiditate min 31%, vânt 16 km/h",True
+28,Săvârșin - Defileul Mureșului,46.01,22.23,0.03,3.0,3.19,32.0,8.0,41.0,18.0,0.55,False,wildfire,"Incendiu: max 8°C, umiditate min 41%, vânt 18 km/h",True
+29,Zam - Munții Metaliferi Vest,46.0,22.45,0.03,3.0,3.17,31.6,8.0,42.0,18.0,0.55,False,wildfire,"Incendiu: max 8°C, umiditate min 42%, vânt 18 km/h",True
+30,Cavnic - Munții Lăpușului,47.66,23.88,0.03,3.0,3.05,29.2,0.0,38.0,10.0,0.55,False,wildfire,"Incendiu: max 0°C, umiditate min 38%, vânt 10 km/h",True
