@@ -176,61 +176,86 @@ async def predictions(
     lon: float = 21.23,
     step: float = 0.5,
 ):
-    csv_path = (
-        Path(__file__).resolve().parent
-        / "unsafe_fire_zones.csv"
-    )
+    base_dir = Path(__file__).resolve().parent
 
-    if not csv_path.exists():
+    csv_files = [
+        base_dir / "unsafe_fire_zones.csv",
+        base_dir / "unsafe_flood_zones.csv",
+    ]
+
+    existing_files = [
+        path for path in csv_files if path.exists()
+    ]
+
+    if not existing_files:
         raise HTTPException(
             status_code=404,
-            detail="unsafe_fire_zones.csv not found"
+            detail="Prediction CSV files not found",
         )
 
     output = []
 
-    with open(
-        csv_path,
-        mode="r",
-        encoding="utf-8-sig",
-        newline=""
-    ) as file:
+    for csv_path in existing_files:
 
-        reader = csv.DictReader(file)
+        file_predictions = []
 
-        for row in reader:
+        with open(
+            csv_path,
+            mode="r",
+            encoding="utf-8-sig",
+            newline="",
+        ) as file:
 
-            if row["unsafe"].strip().lower() != "true":
-                continue
+            reader = csv.DictReader(file)
 
-            output.append({
-                "id": int(row["rank"]),
-                "type": row["hazard_type"],
-                "risk": float(row["risk"]),
-                "lat": float(row["lat"]),
-                "lon": float(row["lon"]),
-                "label": (
-                row["region"] + " | " +
-                row["label"].replace("Incendiu:", "Temp:")
-),
-                "radius_m": float(row["radius_km"]) * 1000,
-                "source": "unsafe_fire_zones.csv"
-            })
+            for row in reader:
 
+                if row.get("unsafe", "").strip().lower() != "true":
+                    continue
+
+                clean_label = row["label"].replace(
+                    "Incendiu:", "Temp:"
+                )
+
+                file_predictions.append({
+                    "type": row["hazard_type"],
+                    "risk": float(row["risk"]),
+                    "lat": float(row["lat"]),
+                    "lon": float(row["lon"]),
+                    "label": f"{row['region']} | {clean_label}",
+                    "radius_m": float(row["radius_km"]) * 1000,
+                    "source": csv_path.name,
+                })
+
+        # Sort predictions separately for each CSV
+        file_predictions.sort(
+            key=lambda result: result["risk"],
+            reverse=True,
+        )
+
+        # Always include the top 3 predictions
+        top_3 = file_predictions[:3]
+
+        # Include remaining predictions above 50%
+        high_risk = [
+            result
+            for result in file_predictions[3:]
+            if result["risk"] > 0.50
+        ]
+
+        output.extend(top_3 + high_risk)
+
+    # Sort all selected predictions
     output.sort(
-    key=lambda result: result["risk"],
-    reverse=True
-)
+        key=lambda result: result["risk"],
+        reverse=True,
+    )
 
-    top_3 = output[:3]
+    # Assign unique IDs
+    for index, result in enumerate(output, start=1):
+        result["id"] = index
 
-    high_risk = [
-        result
-        for result in output[3:]
-        if result["risk"] > 0.50
-    ]
-
-    return top_3 + high_risk
+    return output
 
 
 async def get_route_predictions(lat: float, lon: float):
