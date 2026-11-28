@@ -3,6 +3,7 @@ import argparse
 import sys
 import tkinter as tk
 from pathlib import Path
+from chat.router import router as chat_router
 
 APP_PY_DIR = str(Path(__file__).resolve().parent)
 if APP_PY_DIR not in sys.path:

@@ -19,6 +19,7 @@ export default function Dashboard({ navigation }) {
       <Text style={{ color: C.dark, fontWeight: '700', marginBottom: 8 }}>Salut, {user?.name || 'echipă'}</Text>
       <Tile icon="analytics" title="Predictions" sub="Riscuri de inundații, incendii, seisme" onPress={() => navigation.navigate('Predictions')} />
       <Tile icon="navigate" title="SafeWay GPS" sub="Cel mai sigur drum pentru echipaje" onPress={() => navigation.navigate('Gps')} />
+      <Tile icon="chatbubbles" title="SafeWay AI" sub="Asistent pentru riscuri, rute și planuri (Pro)" onPress={() => navigation.navigate('Chat')} />
     </Screen>
   );
 }

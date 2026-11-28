@@ -29,6 +29,7 @@ import Predictions from './src/screens/Predictions';
 import Gps from './src/screens/Gps';
 import GpsRoute from './src/screens/GpsRoute';
 import Account from './src/screens/Account';
+import Chat from './src/screens/Chat';
 
 import { C } from './src/theme';
 
@@ -41,7 +42,6 @@ function AppNavigation() {
     authLoading,
     newAccount,
   } = useApp();
-
 
   if (authLoading) {
     return (
@@ -70,7 +70,6 @@ function AppNavigation() {
       </View>
     );
   }
-
 
   return (
     <NavigationContainer>
@@ -123,6 +122,11 @@ function AppNavigation() {
           <Stack.Screen
             name="Account"
             component={Account}
+          />
+
+          <Stack.Screen
+            name="Chat"
+            component={Chat}
           />
 
         </Stack.Navigator>
