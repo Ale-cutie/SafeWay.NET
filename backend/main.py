@@ -210,8 +210,9 @@ async def predictions(
                 "lat": float(row["lat"]),
                 "lon": float(row["lon"]),
                 "label": (
-                    row["region"] + " | " + row["label"]
-                ),
+                row["region"] + " | " +
+                row["label"].replace("Incendiu:", "Temp:")
+),
                 "radius_m": float(row["radius_km"]) * 1000,
                 "source": "unsafe_fire_zones.csv"
             })
