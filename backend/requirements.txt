@@ -5,5 +5,5 @@ python-dotenv
 python-multipart
 shapely
 pyproj
+numpy
 pytest
-python-dotenv

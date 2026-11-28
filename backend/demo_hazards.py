@@ -1,7 +1,9 @@
 """Demo hazard scenarios, local road network, and offline-capable hazard-avoidance routing."""
 import copy
+import csv
 import heapq
 import math
+from pathlib import Path
 from typing import Any
 
 from shapely.geometry import LineString, Point
@@ -74,135 +76,61 @@ DEMO_EDGES: list[tuple[str, str, str]] = [
     ("spital", "giroc", "Bd. Sudului"),
 ]
 
+
+def load_unsafe_zones() -> list[dict[str, Any]]:
+    csv_path = Path(__file__).with_name("unsafe_zones_centers.csv")
+    hazards: list[dict[str, Any]] = []
+
+    with csv_path.open("r", encoding="utf-8-sig", newline="") as csv_file:
+        for index, row in enumerate(csv.DictReader(csv_file), start=1):
+            radius_km = float(row["radius_km"])
+            hazards.append({
+                "id": f"csv-{index}",
+                "type": "possible_risk",
+                "lat": float(row["lat"]),
+                "lon": float(row["lon"]),
+                "radius_m": radius_km * 1000.0,
+                "label": f"Possible risk zone {index}",
+                "source": "unsafe_zones_centers.csv",
+            })
+
+    return hazards
+
+
+def load_emergency_zones() -> list[dict[str, Any]]:
+    csv_path = Path(__file__).with_name("emergency.csv")
+    hazards: list[dict[str, Any]] = []
+
+    with csv_path.open("r", encoding="utf-8-sig", newline="") as csv_file:
+        for index, row in enumerate(csv.DictReader(csv_file), start=1):
+            radius_km = float(row["radius_km"])
+            hazards.append({
+                "id": f"emergency-{index}",
+                "type": "high_risk",
+                "lat": float(row["lat"]),
+                "lon": float(row["lon"]),
+                "radius_m": radius_km * 1000.0,
+                "label": f"Confirmed hazard zone {index}",
+                "source": "emergency.csv",
+            })
+
+    return hazards
+
+
+CSV_HAZARDS = load_unsafe_zones() + load_emergency_zones()
+
+
 DEMO_SCENARIOS: dict[str, dict[str, Any]] = {
-    "bega_flood": {
-        "id": "bega_flood",
-        "title": "Inundație Bega + Incendiu Centru",
+    "csv_unsafe_zones": {
+        "id": "csv_unsafe_zones",
+        "title": "CSV — Zone cu risc posibil",
         "description": (
-            "Coridorul central peste râul Bega este blocat de o zonă de inundație și un "
-            "poligon de incendiu. Rutarea ocolește automat pe nord sau sud."
+            "Zonele galbene indică risc posibil; zonele roșii din emergency.csv "
+            "marchează hazarduri confirmate și sunt obligatoriu de evitat."
         ),
         "origin": {"name": "Gara de Nord", "lat": 45.7510, "lon": 21.2080},
         "destination": {"name": "Pădurea Verde / Gara Est", "lat": 45.7690, "lon": 21.2630},
-        "hazards": [
-            {
-                "id": 1,
-                "type": "flood",
-                "lat": 45.7550,
-                "lon": 21.2300,
-                "radius_m": 650,
-                "label": "Inundație Bega – Centru (DEMO)",
-                "source": "demo_scenario",
-            },
-            {
-                "id": 2,
-                "type": "fire",
-                "label": "Incendiu / blocaj Pod Mihai Viteazul (DEMO)",
-                "source": "demo_scenario",
-                "geometry": {
-                    "type": "Polygon",
-                    "coordinates": [[
-                        [21.2210, 45.7465],
-                        [21.2315, 45.7465],
-                        [21.2315, 45.7525],
-                        [21.2210, 45.7525],
-                        [21.2210, 45.7465],
-                    ]],
-                },
-            },
-        ],
-    },
-    "multi_hazard": {
-        "id": "multi_hazard",
-        "title": "Hazarde Multiple — Coridor Logistic",
-        "description": (
-            "Patru zone de risc simultane (viitură, alunecare de teren, incendiu și furtună) "
-            "forțează redirecționarea echipajelor prin coridorul sudic."
-        ),
-        "origin": {"name": "Calea Aradului", "lat": 45.7740, "lon": 21.2190},
-        "destination": {"name": "Cartier Soarelui", "lat": 45.7390, "lon": 21.2440},
-        "hazards": [
-            {
-                "id": 101,
-                "type": "flood",
-                "lat": 45.7540,
-                "lon": 21.2410,
-                "radius_m": 550,
-                "label": "Viitură Pod Decebal (DEMO)",
-                "source": "demo_scenario",
-            },
-            {
-                "id": 102,
-                "type": "landslide",
-                "label": "Alunecare terasament Fabric (DEMO)",
-                "source": "demo_scenario",
-                "geometry": {
-                    "type": "Polygon",
-                    "coordinates": [[
-                        [21.2450, 45.7540],
-                        [21.2540, 45.7540],
-                        [21.2540, 45.7610],
-                        [21.2450, 45.7610],
-                        [21.2450, 45.7540],
-                    ]],
-                },
-            },
-            {
-                "id": 103,
-                "type": "fire",
-                "lat": 45.7485,
-                "lon": 21.2255,
-                "radius_m": 500,
-                "label": "Incendiu urban zona Bega (DEMO)",
-                "source": "demo_scenario",
-            },
-            {
-                "id": 104,
-                "type": "storm",
-                "lat": 45.7675,
-                "lon": 21.2360,
-                "radius_m": 450,
-                "label": "Furtună / arbori căzuți Calea Lipovei (DEMO)",
-                "source": "demo_scenario",
-            },
-        ],
-    },
-    "evacuation_south": {
-        "id": "evacuation_south",
-        "title": "Evacuare Spitalul Județean → Nord",
-        "description": (
-            "Zonă seismică în centru și inundație pe Bega Vest; ambulanțele sunt deviate "
-            "pe ruta sigură de est (Soarelui – Fabric – Lipovei)."
-        ),
-        "origin": {"name": "Spitalul Județean", "lat": 45.7360, "lon": 21.2380},
-        "destination": {"name": "Calea Aradului", "lat": 45.7740, "lon": 21.2190},
-        "hazards": [
-            {
-                "id": 201,
-                "type": "earthquake",
-                "lat": 45.7525,
-                "lon": 21.2255,
-                "radius_m": 750,
-                "label": "Clădiri avariate – Centru (DEMO)",
-                "source": "demo_scenario",
-            },
-            {
-                "id": 202,
-                "type": "flood",
-                "label": "Inundație Bega Vest (DEMO)",
-                "source": "demo_scenario",
-                "geometry": {
-                    "type": "Polygon",
-                    "coordinates": [[
-                        [21.2040, 45.7435],
-                        [21.2205, 45.7435],
-                        [21.2205, 45.7515],
-                        [21.2040, 45.7515],
-                        [21.2040, 45.7435],
-                    ]],
-                },
-            },
-        ],
+        "hazards": copy.deepcopy(CSV_HAZARDS),
     },
 }
 
@@ -218,7 +146,7 @@ def haversine_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
 
 
 def get_scenario(scenario_id: str) -> dict[str, Any]:
-    key = scenario_id if scenario_id in DEMO_SCENARIOS else "bega_flood"
+    key = scenario_id if scenario_id in DEMO_SCENARIOS else "csv_unsafe_zones"
     return copy.deepcopy(DEMO_SCENARIOS[key])
 
 
@@ -566,7 +494,7 @@ def compute_demo_routes(
         return {
             "status": "no_acceptable_route",
             "recommended": None,
-            "alternatives": evaluated,
+            "alternatives": [],
             "data_status": data_status,
             "detour_found": False,
             "message": "Toate rutele disponibile intersectează zonele de hazard.",
@@ -576,7 +504,7 @@ def compute_demo_routes(
         return {
             "status": "unverified",
             "recommended": None,
-            "alternatives": evaluated,
+            "alternatives": acceptable,
             "data_status": data_status,
             "detour_found": detour_found,
             "message": (
@@ -589,7 +517,7 @@ def compute_demo_routes(
     return {
         "status": "review_required",
         "recommended": acceptable[0],
-        "alternatives": evaluated,
+        "alternatives": acceptable,
         "data_status": data_status,
         "detour_found": detour_found,
         "message": "Fără intersecții cu zonele de risc. Necesită confirmare operator.",

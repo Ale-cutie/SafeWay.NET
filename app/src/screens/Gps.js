@@ -19,7 +19,6 @@ import {
 import MapView, {
   Circle,
   Marker,
-  Polygon,
   Polyline
 } from 'react-native-maps';
 
@@ -38,10 +37,8 @@ import {
   dist,
   formatDistance,
   formatDuration,
-  createGpsDemoHazards,
   getHazards,
   getHazardStatus,
-  getPredictions,
   isValidPosition,
   remainingRouteMetrics,
   safeRoute
@@ -102,16 +99,15 @@ export default function Gps({ navigation }) {
 
   const map = useRef(null);
   const centered = useRef(false);
+  const hazardsFitted = useRef(false);
   const lastRerouteAt = useRef(0);
   const reroutingRef = useRef(false);
 
   const [haz, setHaz] = useState([]);
-  const [pred, setPred] = useState([]);
 
   const [locationGranted, setLocationGranted] = useState(false);
   const [gpsError, setGpsError] = useState('');
   const [dataStatus, setDataStatus] = useState('unknown');
-  const [demoMessage, setDemoMessage] = useState('');
 
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [navigating, setNavigating] = useState(false);
@@ -122,6 +118,7 @@ export default function Gps({ navigation }) {
   const [routeBusy, setRouteBusy] = useState(false);
   const [routeError, setRouteError] = useState('');
   const [showStepsModal, setShowStepsModal] = useState(false);
+  const [mapReady, setMapReady] = useState(false);
 
 
   // GPS tracking
@@ -172,7 +169,7 @@ export default function Gps({ navigation }) {
           Object.assign(CENTER, p);
           setGpsError('');
 
-          if (!centered.current) {
+          if (!centered.current && !hazardsFitted.current) {
             map.current?.animateToRegion({
               latitude: p.lat,
               longitude: p.lon,
@@ -253,36 +250,41 @@ export default function Gps({ navigation }) {
 
   }, []);
 
-
-  // Refresh predictions for current GPS area
-
-  const gridLat = Math.round(pos.lat * 10) / 10;
-  const gridLon = Math.round(pos.lon * 10) / 10;
-
   const gpsValid = isValidPosition(pos);
 
+  const csvHazards = useMemo(
+    () => haz.filter(h =>
+      h.source === 'unsafe_zones_centers.csv' ||
+      h.source === 'emergency.csv'
+    ),
+    [haz]
+  );
+
   useEffect(() => {
+    if (
+      hazardsFitted.current ||
+      !mapReady ||
+      csvHazards.length === 0 ||
+      !map.current
+    ) return;
 
-    if (!gpsValid) return;
-
-    let active = true;
-
-    getPredictions({
-      lat: gridLat,
-      lon: gridLon
-    })
-      .then(data => {
-        if (active) setPred(data);
-      })
-      .catch(() => {
-        if (active) setPred([]);
-      });
-
-    return () => {
-      active = false;
-    };
-
-  }, [gridLat, gridLon, gpsValid]);
+    map.current.fitToCoordinates(
+      csvHazards.map(h => ({
+        latitude: h.lat,
+        longitude: h.lon
+      })),
+      {
+        edgePadding: {
+          top: 100,
+          bottom: 220,
+          left: 40,
+          right: 40
+        },
+        animated: true
+      }
+    );
+    hazardsFitted.current = true;
+  }, [csvHazards, mapReady]);
 
 
   // Reset route UI state when a brand-new route arrives
@@ -490,38 +492,6 @@ export default function Gps({ navigation }) {
   }, [gpsValid, pos, navigating]);
 
 
-  const loadGpsDemoHazards = async () => {
-    if (routeBusy) return;
-    if (!gpsValid) {
-      setRouteError('Așteaptă fix-ul GPS pentru a încărca zonele demo.');
-      return;
-    }
-    if (!destination || !Number.isFinite(destination.lat) || !Number.isFinite(destination.lon)) {
-      setRouteError('Alege o destinație înainte să încarci hazardele demo.');
-      return;
-    }
-
-    setRouteBusy(true);
-    setRouteError('');
-    setDemoMessage('');
-    try {
-      const result = await createGpsDemoHazards(pos, destination);
-      setHaz(result.hazards);
-      setDataStatus(result.status || 'demo');
-      setRoute(null);
-      const updatedRoute = await safeRoute(pos, destination, {
-        includePredictions: Boolean(destination.includePredictions)
-      });
-      setRoute(updatedRoute);
-      setDemoMessage('Zonele demo au fost plasate pe traseu; ruta a fost recalculată.');
-    } catch (error) {
-      setRouteError(error.message || 'Nu s-au putut încărca zonele demo.');
-    } finally {
-      setRouteBusy(false);
-    }
-  };
-
-
   const handleMapLongPress = async (event) => {
     const coord = event?.nativeEvent?.coordinate;
     if (!coord || routeBusy) return;
@@ -579,8 +549,7 @@ export default function Gps({ navigation }) {
   const routeColorFor = (r) => {
     if (!r) return C.mid;
     if (r.blocked) return C.danger;
-    if (route?.status === 'review_required') return '#16803C';
-    return '#E67E22';
+    return '#16803C';
   };
 
   const activeColor = routeColorFor(visibleRoute);
@@ -602,7 +571,9 @@ export default function Gps({ navigation }) {
     switch (route.status) {
 
       case 'no_acceptable_route':
-        return 'Nicio rută fără intersecție cu zonele de risc';
+        return visibleRoute?.blocked
+          ? `Ruta afișată intersectează ${visibleRoute.risk} zone de risc; navigarea este dezactivată`
+          : 'Nicio rută fără intersecție cu zonele de risc';
 
       case 'unverified':
         return visibleRoute?.is_detour
@@ -654,6 +625,7 @@ export default function Gps({ navigation }) {
         showsUserLocation={locationGranted}
         showsMyLocationButton={false}
         showsCompass
+        onMapReady={() => setMapReady(true)}
         onLongPress={handleMapLongPress}
         onPanDrag={() => {
           if (navigating && followCamera) {
@@ -662,80 +634,30 @@ export default function Gps({ navigation }) {
         }}
       >
 
-        {/* Natural hazard zones */}
+        {/* CSV hazard areas */}
 
-        {haz.map((h, index) => {
-
-          if (h.geometry) {
-            const polygons =
-              h.geometry.type === 'MultiPolygon'
-                ? h.geometry.coordinates
-                : h.geometry.type === 'Polygon'
-                  ? [h.geometry.coordinates]
-                  : [];
-
-            return polygons.map((polygon, i) => (
-              <Polygon
-                key={`polygon-${index}-${i}`}
-                coordinates={polygon[0].map(mapPoint)}
-                holes={polygon.slice(1).map(ring => ring.map(mapPoint))}
-                strokeColor={C.danger}
-                fillColor="rgba(192,57,43,0.3)"
-                strokeWidth={2}
-              />
-            ));
-          }
-
-          if (
-            !Number.isFinite(h.lat) ||
-            !Number.isFinite(h.lon) ||
-            !Number.isFinite(h.radius_m)
-          ) return null;
-
-          return (
-            <Circle
-              key={`hazard-${index}`}
-              center={{
-                latitude: h.lat,
-                longitude: h.lon
-              }}
-              radius={h.radius_m}
-              strokeColor={C.danger}
-              fillColor="rgba(192,57,43,0.3)"
-            />
-          );
-
-        })}
-
-
-        {/* Predictions */}
-
-        {pred
-          .filter(p =>
-            p.lat != null &&
-            p.lon != null &&
-            Number.isFinite(Number(p.lat)) &&
-            Number.isFinite(Number(p.lon)) &&
-            !(
-              Math.abs(Number(p.lat) - gridLat) < 0.001 &&
-              Math.abs(Number(p.lon) - gridLon) < 0.001
-            )
-          )
-          .map((p, index) => (
-            <Circle
-              key={`prediction-${p.id ?? index}-${p.lat}-${p.lon}`}
-              center={{
-                latitude: Number(p.lat),
-                longitude: Number(p.lon)
-              }}
-              radius={10000}
-              strokeColor="#FF0000"
-              fillColor="rgba(255, 0, 0, 0.2)"
-              strokeWidth={2}
-              zIndex={1}
-            />
-          ))
-        }
+        {csvHazards.map(h => (
+          <Circle
+            key={h.id}
+            center={{
+              latitude: h.lat,
+              longitude: h.lon
+            }}
+            radius={h.radius_m}
+            fillColor={
+              h.type === 'high_risk'
+                ? 'rgba(192, 57, 43, 0.24)'
+                : 'rgba(241, 196, 15, 0.24)'
+            }
+            strokeColor={
+              h.type === 'high_risk'
+                ? 'rgba(192, 57, 43, 0.9)'
+                : 'rgba(241, 196, 15, 0.9)'
+            }
+            strokeWidth={2}
+            zIndex={4}
+          />
+        ))}
 
 
         {/* Inactive alternative routes */}
@@ -904,33 +826,6 @@ export default function Gps({ navigation }) {
               <Text style={st.dataText}>
                 Date hazard: {dataStatus}
               </Text>
-              <TouchableOpacity
-                disabled={!gpsValid || routeBusy}
-                onPress={loadGpsDemoHazards}
-                style={{
-                  marginTop: 8,
-                  paddingVertical: 9,
-                  paddingHorizontal: 12,
-                  borderRadius: 9,
-                  backgroundColor: '#C0392B',
-                  opacity: !gpsValid || routeBusy ? 0.55 : 1,
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  justifyContent: 'center'
-                }}
-              >
-                {routeBusy && (
-                  <ActivityIndicator size="small" color="#fff" style={{ marginRight: 8 }} />
-                )}
-                <Text style={{ color: '#fff', fontWeight: '700', fontSize: 12 }}>
-                  Încarcă 4 zone demo pe traseu
-                </Text>
-              </TouchableOpacity>
-              {!!demoMessage && (
-                <Text style={{ color: '#16803C', fontSize: 11, marginTop: 6 }}>
-                  {demoMessage}
-                </Text>
-              )}
               {!!routeError && (
                 <Text style={st.routeErrText}>
                   {routeError}

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 
 import {
+  Alert,
   View,
   Text,
   FlatList,
@@ -16,12 +17,23 @@ import * as Location from 'expo-location';
 import { Screen, Field, C } from '../theme';
 
 import {
+  dist,
   geocode,
+  getHazards,
   safeRoute,
   isValidPosition
 } from '../api';
 
 import { useApp } from '../app-context';
+
+const isInsideHighRiskZone = (point, hazards) =>
+  hazards.some(hazard =>
+    hazard.type === 'high_risk' &&
+    Number.isFinite(hazard.lat) &&
+    Number.isFinite(hazard.lon) &&
+    Number.isFinite(hazard.radius_m) &&
+    dist(point, hazard) <= hazard.radius_m
+  );
 
 
 export default function GpsRoute({ navigation }) {
@@ -113,20 +125,15 @@ export default function GpsRoute({ navigation }) {
   };
 
 
-  const pick = async (item) => {
-
-    if (busy) return;
-
+  const createRoute = async (origin, item, allowDestinationHazard) => {
     setBusy(true);
     setErr('');
 
     try {
-      const origin = await getCurrentGPS();
-
       const result = await safeRoute(
         origin,
         item,
-        { includePredictions }
+        { includePredictions, allowDestinationHazard }
       );
 
       setDestination({
@@ -139,14 +146,47 @@ export default function GpsRoute({ navigation }) {
 
       setRoute(result);
       navigation.goBack();
-
     } catch (error) {
       console.error('Routing error:', error);
       setErr(error.message || 'Nu s-a putut calcula ruta.');
     } finally {
       setBusy(false);
     }
+  };
 
+  const pick = async (item) => {
+    if (busy) return;
+
+    setBusy(true);
+    setErr('');
+
+    try {
+      const origin = await getCurrentGPS();
+      const hazards = await getHazards();
+
+      if (isInsideHighRiskZone(item, hazards)) {
+        Alert.alert(
+          'Zonă periculoasă',
+          'Zonă periculoasă, nu recomandăm această destinație. Traseul va intra în zona cu risc confirmat. Vrei să continui?',
+          [
+            { text: 'Nu, renunță', style: 'cancel' },
+            {
+              text: 'Da, continuă',
+              onPress: () => {
+                void createRoute(origin, item, true);
+              }
+            }
+          ]
+        );
+        return;
+      }
+
+      await createRoute(origin, item, false);
+    } catch (error) {
+      setErr(error.message || 'Nu s-au putut verifica zonele de risc.');
+    } finally {
+      setBusy(false);
+    }
   };
 
 

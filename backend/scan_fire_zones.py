@@ -35,9 +35,9 @@ except ImportError:
 RISK_THRESHOLD = 0.03
 # Număr maxim de cereri simultane către Open-Meteo / Copernicus
 CONCURRENCY = 10
-OUTPUT_GEOJSON = Path(__file__).parent / "unsafe_zones.geojson"
-OUTPUT_CSV = Path(__file__).parent / "unsafe_fire_zones.csv"
-OUTPUT_CSV_CENTERS = Path(__file__).parent / "unsafe_zones_centers.csv"
+OUTPUT_GEOJSON = Path(__file__).parent / "possible_unsafe_zones.geojson"
+OUTPUT_CSV = Path(__file__).parent / "possible_unsafe_fire_zones.csv"
+OUTPUT_CSV_CENTERS = Path(__file__).parent / "possible_unsafe_zones_centers.csv"
 
 
 def extract_fire_parameters(result: dict) -> dict:

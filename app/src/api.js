@@ -1,9 +1,7 @@
 import * as Location from 'expo-location';
 
 export const BASE =
-  process.env.EXPO_PUBLIC_API_URL ||
-  'http://localhost:8000';
-
+  'https://safeway-net.onrender.com';
 
 export const CENTER = {
   lat: 45.75,
@@ -13,13 +11,14 @@ export const CENTER = {
 
 const getJson = async (
   url,
-  timeout = 10000,
+  timeout = 90000,
   options = {}
 ) => {
   const controller = new AbortController();
   const externalSignal = options.signal;
 
   const onExternalAbort = () => controller.abort();
+  let timedOut = false;
   if (externalSignal) {
     if (externalSignal.aborted) {
       controller.abort();
@@ -29,7 +28,10 @@ const getJson = async (
   }
 
   const timer = setTimeout(
-    () => controller.abort(),
+    () => {
+      timedOut = true;
+      controller.abort();
+    },
     timeout
   );
 
@@ -58,6 +60,13 @@ const getJson = async (
 
     return data;
 
+  } catch (error) {
+    if (timedOut) {
+      throw new Error(
+        `Cererea a expirat după ${Math.ceil(timeout / 1000)} s.`
+      );
+    }
+    throw error;
   } finally {
     clearTimeout(timer);
     if (externalSignal) {
@@ -68,23 +77,6 @@ const getJson = async (
 
 export const getHazards = () =>
   getJson(`${BASE}/hazards`);
-
-
-export const createGpsDemoHazards = (position, destination) =>
-  getJson(`${BASE}/demo/gps-hazards`, 30000, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify({
-      lat: position.lat,
-      lon: position.lon,
-      destination: {
-        lat: destination.lat,
-        lon: destination.lon
-      }
-    })
-  });
 
 
 export const getHazardStatus = () =>
@@ -315,12 +307,13 @@ export async function safeRoute(from, to, options = {}) {
   const {
     includePredictions = false,
     includeSteps = true,
+    allowDestinationHazard = false,
     signal,
   } = options;
 
   return getJson(
     `${BASE}/route`,
-    30000,
+    60000,
     {
       method: 'POST',
       signal,
@@ -343,6 +336,7 @@ export async function safeRoute(from, to, options = {}) {
 
         include_predictions: Boolean(includePredictions),
         include_steps: includeSteps !== false,
+        allow_destination_hazard: Boolean(allowDestinationHazard),
 
       })
 
