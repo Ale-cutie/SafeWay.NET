@@ -519,85 +519,71 @@ export default function Gps({ navigation }) {
 
         {/* Predictions */}
 
-        {pred.map((p, index) => (
+        {pred
+          .filter(p =>
+            p.lat != null &&
+            p.lon != null &&
+            Number.isFinite(Number(p.lat)) &&
+            Number.isFinite(Number(p.lon))
+          )
+          .map((p, index) => (
+            <Circle
+              key={`prediction-${p.id ?? index}-${p.lat}-${p.lon}`}
+              center={{
+                latitude: Number(p.lat),
+                longitude: Number(p.lon)
+              }}
+              radius={10000}
+              strokeColor="#FF0000"
+              fillColor="rgba(255, 0, 0, 0.25)"
+              strokeWidth={3}
+              zIndex={2}
+            />
+          ))
+        }
 
-          <Marker
+       {/* Route */}
 
-            key={`prediction-${index}`}
-
-            coordinate={{
-
+      {visibleRoute?.pts?.length > 0 && (
+       <Polyline
+          key={`route-${visibleRoute.pts
+            .map(p => `${p.lat},${p.lon}`)
+            .join(';')}`}
+          coordinates={
+            visibleRoute.pts.map(p => ({
               latitude: p.lat,
               longitude: p.lon
-
-            }}
-
-            title={p.label}
-
-            description={
-              `Risk score: ${p.risk}`
-            }
-
-            pinColor="orange"
-
-          />
-
-        ))}
-
-
-        {/* Route */}
-
-        {visibleRoute?.pts?.length > 0 && (
-
-          <Polyline
-
-            coordinates={
-
-              visibleRoute.pts.map(p => ({
-
-                latitude: p.lat,
-                longitude: p.lon
-
-              }))
-
-            }
-
-            strokeColor={routeColor}
-
-            strokeWidth={6}
-
-          />
-
-        )}
+            }))
+          }
+          strokeColor={routeColor}
+          strokeWidth={6}
+        />
+      )}
 
 
         {/* Destination */}
 
-        {visibleRoute?.pts?.length > 0 && (
-
-          <Marker
-
-            coordinate={{
-
-              latitude:
-                visibleRoute.pts[
-                  visibleRoute.pts.length - 1
-                ].lat,
-
-              longitude:
-                visibleRoute.pts[
-                  visibleRoute.pts.length - 1
-                ].lon
-
-            }}
-
-            title="Route endpoint"
-
-            pinColor="blue"
-
-          />
-
-        )}
+      {visibleRoute?.pts?.length > 0 && (
+        <Marker
+          key={`destination-${
+            visibleRoute.pts[visibleRoute.pts.length - 1].lat
+          }-${
+            visibleRoute.pts[visibleRoute.pts.length - 1].lon
+          }`}
+          coordinate={{
+            latitude:
+              visibleRoute.pts[
+                visibleRoute.pts.length - 1
+              ].lat,
+            longitude:
+              visibleRoute.pts[
+                visibleRoute.pts.length - 1
+              ].lon
+          }}
+          title="Route endpoint"
+          pinColor="blue"
+        />
+      )}
 
       </MapView>
 
