@@ -3,7 +3,7 @@
 2,Brad - Depresiunea Bradului,46.13,22.79,0.04,4.0,3.42,36.7,8.0,34.0,14.0,0.55,False,wildfire,"Incendiu: max 8°C, umiditate min 34%, vânt 14 km/h",True
 3,Jibou - Dealurile Sălajului,47.26,23.26,0.04,4.0,3.3,34.2,6.0,42.0,16.0,0.55,False,wildfire,"Incendiu: max 6°C, umiditate min 42%, vânt 16 km/h",True
 4,Teregova - Munții Țarcu Sud,45.15,22.3,0.03,3.0,2.51,19.8,4.0,73.0,9.0,0.5,False,wildfire,"Incendiu: max 4°C, umiditate min 73%, vânt 9 km/h | NDVI 0.50",True
-5,Muntele Mic - Țarcu Vest,45.32,22.45,0.03,3.0,2.73,23.4,2.0,48.0,5.0,0.55,False,wildfire,"Incendiu: max 2°C, umiditate min 48%, vânt 5 km/h",True
+5,Muntele Mic - Țarcu Vest,45.32,22.45,0.03,3.0,2.09,13.7,2.0,48.0,5.0,0.08,False,wildfire,"Incendiu: max 2°C, umiditate min 48%, vânt 5 km/h | NDVI 0.08",True
 6,Băuțar - Porțile de Fier ale Transilvaniei,45.51,22.58,0.03,3.0,2.56,20.6,6.0,62.0,8.0,0.55,False,wildfire,"Incendiu: max 6°C, umiditate min 62%, vânt 8 km/h",True
 7,Lăpușnicu Mare - Valea Nerei,44.91,21.93,0.03,3.0,2.52,20.0,4.0,62.0,6.0,0.55,False,wildfire,"Incendiu: max 4°C, umiditate min 62%, vânt 6 km/h",True
 8,Semenic - Vârful Piatra Goznei,45.18,22.06,0.03,3.0,2.9,26.4,-0.0,48.0,12.0,0.55,False,wildfire,"Incendiu: max -0°C, umiditate min 48%, vânt 12 km/h",True

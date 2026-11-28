@@ -37,6 +37,7 @@ RISK_THRESHOLD = 0.03
 CONCURRENCY = 10
 OUTPUT_GEOJSON = Path(__file__).parent / "unsafe_zones.geojson"
 OUTPUT_CSV = Path(__file__).parent / "unsafe_fire_zones.csv"
+OUTPUT_CSV_CENTERS = Path(__file__).parent / "unsafe_zones_centers.csv"
 
 
 def extract_fire_parameters(result: dict) -> dict:
@@ -140,6 +141,7 @@ async def scan_all_zones():
 
     unsafe_features = []
     csv_rows = []
+    centers_csv_rows = []
 
     if above_threshold:
         for idx, r in enumerate(above_threshold, start=1):
@@ -159,6 +161,12 @@ async def scan_all_zones():
                 f"{idx:<4} | {r['region']:<38} | {r['lat']:<6.2f} | {r['lon']:<6.2f} | "
                 f"{prob_pct:<6} | {radius_km:>5.2f} km | {area_km2:>6.1f} km² | {r['label']}"
             )
+
+            centers_csv_rows.append({
+                "lat": r["lat"],
+                "lon": r["lon"],
+                "radius_km": radius_km,
+            })
 
             csv_rows.append({
                 "rank": idx,
@@ -235,8 +243,14 @@ async def scan_all_zones():
         writer.writeheader()
         writer.writerows(csv_rows)
 
-    print(f"\nTotal zone unsafe salvate în GeoJSON: {len(unsafe_features)} -> {OUTPUT_GEOJSON.resolve()}")
-    print(f"Total zone unsafe salvate în CSV:     {len(csv_rows)} -> {OUTPUT_CSV.resolve()}")
+    with open(OUTPUT_CSV_CENTERS, "w", encoding="utf-8", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=["lat", "lon", "radius_km"])
+        writer.writeheader()
+        writer.writerows(centers_csv_rows)
+
+    print(f"\nTotal zone unsafe salvate în GeoJSON:      {len(unsafe_features)} -> {OUTPUT_GEOJSON.resolve()}")
+    print(f"Total zone unsafe salvate în CSV complet:  {len(csv_rows)} -> {OUTPUT_CSV.resolve()}")
+    print(f"Total centre + raze salvate în CSV simplu: {len(centers_csv_rows)} -> {OUTPUT_CSV_CENTERS.resolve()}")
 
 
 if __name__ == "__main__":
