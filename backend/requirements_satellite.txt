@@ -1,0 +1,10 @@
+sentinelhub
+rasterio
+numpy
+geopandas
+shapely
+osmnx>=2,<3
+networkx
+python-dotenv
+fastapi
+uvicorn
